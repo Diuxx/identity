@@ -83,27 +83,45 @@ export function createRepositories(db, clock = () => Date.now()) {
         for (const { appId, origin } of db.prepare('SELECT app_id AS appId, origin FROM client_app_origins ORDER BY rowid').all()) {
           originsByApp.set(appId, [...(originsByApp.get(appId) ?? []), origin]);
         }
-        return db.prepare(`SELECT id, requires_drive AS requiresDrive, multiple, created_at AS createdAt,
+        return db.prepare(`SELECT id, name, description, color, icon IS NOT NULL AS hasIcon,
+          requires_drive AS requiresDrive, multiple, created_at AS createdAt,
           updated_at AS updatedAt, revoked_at AS revokedAt FROM client_apps ORDER BY id`).all()
           .map(app => ({
             ...app,
             origins: originsByApp.get(app.id) ?? [],
+            hasIcon: Boolean(app.hasIcon),
             requiresDrive: Boolean(app.requiresDrive),
             multiple: Boolean(app.multiple)
           }));
       },
+      // `icon` vaut { type, data }, ou null sans icône.
+      findIcon(appId) {
+        return db.prepare(`SELECT icon_type AS type, icon AS data, revoked_at AS revokedAt
+          FROM client_apps WHERE id=? AND icon IS NOT NULL`).get(appId);
+      },
       create(app) {
         db.transaction(() => {
-          db.prepare(`INSERT INTO client_apps (id, requires_drive, multiple, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?)`).run(app.id, Number(app.requiresDrive), Number(app.multiple), now(), now());
+          db.prepare(`INSERT INTO client_apps
+            (id, name, description, color, icon_type, icon, requires_drive, multiple, created_at, updated_at)
+            VALUES (@id, @name, @description, @color, @iconType, @icon, @requiresDrive, @multiple, @now, @now)`).run({
+            id: app.id, name: app.name, description: app.description, color: app.color,
+            iconType: app.icon?.type ?? null, icon: app.icon?.data ?? null,
+            requiresDrive: Number(app.requiresDrive), multiple: Number(app.multiple), now: now()
+          });
           saveClientAppOrigins(app.id, app.origins);
         })();
       },
+      // Sans propriété `icon`, l'icône enregistrée est conservée.
       update(app) {
         db.transaction(() => {
-          db.prepare(`UPDATE client_apps SET requires_drive=@requiresDrive, multiple=@multiple, updated_at=@now,
+          if (app.icon !== undefined) {
+            db.prepare('UPDATE client_apps SET icon_type=?, icon=? WHERE id=?')
+              .run(app.icon?.type ?? null, app.icon?.data ?? null, app.id);
+          }
+          db.prepare(`UPDATE client_apps SET name=@name, description=@description, color=@color, requires_drive=@requiresDrive, multiple=@multiple, updated_at=@now,
             revoked_at=CASE WHEN @revoked THEN COALESCE(revoked_at, @now) END WHERE id=@id`).run({
-            id: app.id, requiresDrive: Number(app.requiresDrive), multiple: Number(app.multiple),
+            id: app.id, name: app.name, description: app.description, color: app.color,
+            requiresDrive: Number(app.requiresDrive), multiple: Number(app.multiple),
             revoked: Number(app.revoked), now: now()
           });
           saveClientAppOrigins(app.id, app.origins);
@@ -144,7 +162,13 @@ export function createRepositories(db, clock = () => Date.now()) {
       saveEncryptedToken(userId, encrypted) {
         db.prepare(`INSERT INTO drive_credentials(user_id,refresh_token_encrypted,updated_at) VALUES(?,?,?)
           ON CONFLICT(user_id) DO UPDATE SET refresh_token_encrypted=excluded.refresh_token_encrypted,
-          updated_at=excluded.updated_at`).run(userId, encrypted, now());
+          updated_at=excluded.updated_at, reconnect_required=0`).run(userId, encrypted, now());
+      },
+      markReconnectRequired(userId) {
+        db.prepare('UPDATE drive_credentials SET reconnect_required=1 WHERE user_id=?').run(userId);
+      },
+      isReconnectRequired(userId) {
+        return Boolean(db.prepare('SELECT reconnect_required AS value FROM drive_credentials WHERE user_id=?').get(userId)?.value);
       },
       disconnect(userId) {
         db.prepare('DELETE FROM drive_credentials WHERE user_id=?').run(userId);

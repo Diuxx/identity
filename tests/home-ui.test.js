@@ -29,7 +29,7 @@ test('La page charge les options publiques puis compte seulement au clic', async
   };
   const fetch = async (url, options) => {
     calls.push({ url, options });
-    if (url === '/api/public/status') {
+    if (url === '/api/admin/status') {
       return { ok: true, json: async () => ({
         status: 'ok', checks: { api: 'ok', sqlite: 'ok' },
         statistics: { totalUsers: 1, activeUsers: 1, connectedDrives: 1, registeredApplications: 2 }
@@ -46,7 +46,7 @@ test('La page charge les options publiques puis compte seulement au clic', async
     }
     return { ok: false, json: async () => ({ error: { code: 'DRIVE_NOT_CONNECTED' } }) };
   };
-  const script = readFileSync(new URL('../src/http/home/home.js', import.meta.url), 'utf8');
+  const script = readFileSync(new URL('../src/http/service/service.js', import.meta.url), 'utf8');
   runInNewContext(script, { document, fetch, Intl, Date });
   await new Promise(resolve => setImmediate(resolve));
 

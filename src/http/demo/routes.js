@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { googleStartUrl } from '../google-start.js';
 import { readPage } from '../layout/page.js';
 
 // Les ressources sont préchargées pour éviter des lectures disque par requête.
@@ -10,28 +11,14 @@ const assets = [
   content: readFileSync(new URL(asset.file, import.meta.url))
 }));
 
-/**
- * La connexion part toujours de PUBLIC_BASE_URL. Elle ne dépend jamais du
- * domaine, de l’adresse IP ou du port utilisés pour afficher /demo.
- * Le cookie OAuth est ainsi créé sur le même hôte que le callback Google.
- */
-export function registerDemoRoutes(app, publicBaseUrl) {
-  app.get('/demo/login', (_request, reply) => {
-    const url = new URL('/auth/google/start', publicBaseUrl);
-    url.searchParams.set('app', 'demo');
-    url.searchParams.set('return_to', new URL('/demo', publicBaseUrl).href);
-    return reply.redirect(url.href);
-  });
-
-  app.get('/demo/drive', (_request, reply) => {
-    const url = new URL('/auth/drive/start', publicBaseUrl);
-    url.searchParams.set('app', 'demo');
-    url.searchParams.set('return_to', new URL('/demo', publicBaseUrl).href);
-    return reply.redirect(url.href);
-  });
+/** Réservée à l'administrateur, y compris côté serveur. La connexion reste ouverte pour pouvoir s'identifier. */
+export function registerDemoRoutes(app, { publicBaseUrl, requireAdminPage }) {
+  app.get('/demo/login', (_request, reply) => reply.redirect(googleStartUrl(publicBaseUrl, 'login', '/demo')));
+  app.get('/demo/drive', { preHandler: requireAdminPage }, (_request, reply) =>
+    reply.redirect(googleStartUrl(publicBaseUrl, 'drive', '/demo')));
 
   const page = readPage(new URL('index.html', import.meta.url), { currentPath: '/demo' });
-  app.get('/demo', (_request, reply) => reply
+  app.get('/demo', { preHandler: requireAdminPage }, (_request, reply) => reply
     .header('Cache-Control', 'no-store')
     .type('text/html; charset=utf-8')
     .send(page));

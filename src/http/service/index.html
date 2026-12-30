@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#FAFAF8">
+  <meta name="robots" content="noindex">
+  <title>Nicolabz Identity · Service</title>
+  <!-- layout:head -->
+  <link rel="stylesheet" href="/admin/dashboard.css">
+  <script src="/admin/service.js" type="module"></script>
+</head>
+<body class="nz-base">
+  <div class="nz-app-shell">
+    <!-- layout:header -->
+
+    <main class="nz-main">
+      <div class="nz-page-header">
+        <div>
+          <h1>Service</h1>
+          <p>État, statistiques et routes de l’API. L’état ne teste pas les services Google.</p>
+        </div>
+      </div>
+
+      <aside class="health-panel" aria-labelledby="health-title">
+        <div class="panel-heading">
+          <span id="health-title" class="micro-label">ÉTAT DU SERVICE</span>
+          <button id="refresh" class="refresh" type="button" aria-label="Actualiser l'état, les statistiques et les applications" title="Actualiser">↻</button>
+        </div>
+        <div class="health-state">
+          <span id="status-indicator" class="status-indicator is-loading" aria-hidden="true"></span>
+          <strong id="service-status" role="status" aria-live="polite">Vérification…</strong>
+        </div>
+        <p id="status-description" class="health-description">Contrôle de l’API et de SQLite</p>
+        <div class="health-footer">
+          <span>API <span class="separator">·</span> SQLite</span>
+          <span>Vérifié à <time id="last-check">—</time></span>
+        </div>
+      </aside>
+
+      <section class="metrics" aria-label="Statistiques d'utilisation" aria-live="polite">
+        <article class="metric">
+          <span class="metric-label">UTILISATEURS UNIQUES</span>
+          <strong id="total-users" class="metric-value">—</strong>
+          <span class="metric-help">Comptes ayant déjà accédé à l'API</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">UTILISATEURS ACTIFS</span>
+          <strong id="active-users" class="metric-value">—</strong>
+          <span class="metric-help">Avec au moins une session valide</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">COMPTES DRIVE</span>
+          <strong id="connected-drives" class="metric-value">—</strong>
+          <span class="metric-help">Autorisations Drive enregistrées</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">APPLICATIONS</span>
+          <strong id="registered-apps" class="metric-value">—</strong>
+          <span class="metric-help">Clients configurés, hors démo</span>
+        </article>
+      </section>
+
+      <section class="detail-panel applications-panel" aria-labelledby="applications-title">
+        <div class="section-heading applications-heading">
+          <div>
+            <h2 id="applications-title">Applications autorisées</h2>
+            <p class="applications-help">Le nombre de fichiers concerne uniquement votre compte Google connecté.</p>
+          </div>
+          <button id="count-files" class="count-button" type="button" disabled>Compter mes fichiers</button>
+        </div>
+        <p id="applications-message" class="applications-message" role="status">Chargement des applications…</p>
+        <ul id="applications-list" class="applications-list" aria-label="Applications configurées"></ul>
+        <p class="applications-help">Le comptage inclut les fichiers JSON classiques et multiples ; il lit Drive sans modifier les données.</p>
+      </section>
+
+      <div class="detail-grid">
+        <section class="detail-panel" aria-labelledby="modules-title">
+          <div class="section-heading">
+            <h2 id="modules-title">Modules</h2>
+            <span class="micro-label">CAPABILITIES</span>
+          </div>
+          <div class="module-row">
+            <div class="module-code">01</div>
+            <div class="module-content"><strong>Google Auth</strong><p>OAuth 2.0 / OpenID Connect, sessions HTTP sécurisées</p></div>
+            <span class="chip enabled">Intégré</span>
+          </div>
+          <div class="module-row">
+            <div class="module-code">02</div>
+            <div class="module-content"><strong>Drive Sync</strong><p>Documents JSON, versions et conflits de synchronisation</p></div>
+            <span class="chip enabled">Intégré</span>
+          </div>
+          <div class="module-row">
+            <div class="module-code">03</div>
+            <div class="module-content"><strong>Drive TXT</strong><p>Création de fichiers texte depuis la page /demo</p></div>
+            <span class="chip enabled">Intégré</span>
+          </div>
+          <div class="module-row">
+            <div class="module-code">04</div>
+            <div class="module-content"><strong>Google Calendar</strong><p>Gestion d’événements, sous réserve d’autorisation</p></div>
+            <span class="chip planned">Prévu</span>
+          </div>
+        </section>
+
+        <section class="detail-panel" aria-labelledby="api-title">
+          <div class="section-heading">
+            <h2 id="api-title">Interfaces</h2>
+            <span class="micro-label">HTTP API</span>
+          </div>
+          <p class="endpoint-help">Routes fonctionnelles, hors ressources statiques. Les requêtes protégées exigent une session et/ou une origine autorisée.</p>
+          <details class="endpoint-group" open>
+            <summary>Service et session</summary>
+            <div class="endpoint-row"><span class="method">GET</span><code>/health</code><a href="/health" aria-label="Ouvrir le contrôle de santé">↗</a></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/public/status</code><a href="/api/public/status" aria-label="Ouvrir le statut public">↗</a></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/public/applications</code><a href="/api/public/applications" aria-label="Ouvrir les applications publiques">↗</a></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/public/applications/:appId/icon</code><span class="endpoint-note">Icône</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/session</code><a href="/api/session" aria-label="Ouvrir la session">↗</a></div>
+            <div class="endpoint-row"><span class="method write">POST</span><code>/api/logout</code><span class="endpoint-note">Origine</span></div>
+            <div class="endpoint-row"><span class="method write">POST</span><code>/api/drive/disconnect</code><span class="endpoint-note">Session</span></div>
+          </details>
+          <details class="endpoint-group">
+            <summary>Authentification Google et Drive</summary>
+            <p class="endpoint-help">Les démarrages nécessitent les paramètres <code>app</code> et <code>return_to</code>. Les callbacks sont réservés au retour Google.</p>
+            <div class="endpoint-row"><span class="method">GET</span><code>/login</code><span class="endpoint-note">Accueil</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/login/drive</code><span class="endpoint-note">Session</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/auth/google/start</code><span class="endpoint-note">Connexion</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/auth/google/callback</code><span class="endpoint-note">Google</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/auth/drive/start</code><span class="endpoint-note">Session</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/auth/drive/callback</code><span class="endpoint-note">Google</span></div>
+          </details>
+          <details class="endpoint-group" open>
+            <summary>Synchronisation Drive</summary>
+            <p class="endpoint-help">Session, Drive connecté et origine de l’application requis. Les routes multi-fichiers exigent aussi <code>multiple: true</code>.</p>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/sync/:appId</code><span class="endpoint-note">Lecture</span></div>
+            <div class="endpoint-row"><span class="method write">PUT</span><code>/api/sync/:appId</code><span class="endpoint-note">Écriture</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/sync/:appId/files</code><span class="endpoint-note">Multi</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/sync/:appId/files/:name</code><span class="endpoint-note">Multi</span></div>
+            <div class="endpoint-row"><span class="method write">PUT</span><code>/api/sync/:appId/files/:name</code><span class="endpoint-note">Multi</span></div>
+            <div class="endpoint-row"><span class="method write">PATCH</span><code>/api/sync/:appId/files/:name</code><span class="endpoint-note">Renommer</span></div>
+            <div class="endpoint-row"><span class="method write">DELETE</span><code>/api/sync/:appId/files/:name?version=N</code><span class="endpoint-note">Supprimer</span></div>
+          </details>
+          <details class="endpoint-group">
+            <summary>Démo et page Service</summary>
+            <p class="endpoint-help">La démo est réservée à l’administrateur. Le comptage exige une session et l’origine du service.</p>
+            <div class="endpoint-row"><span class="method">GET</span><code>/demo</code><a href="/demo" aria-label="Ouvrir la démonstration">↗</a></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/demo/login</code><span class="endpoint-note">Démo</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/demo/drive</code><span class="endpoint-note">Admin</span></div>
+            <div class="endpoint-row"><span class="method write">POST</span><code>/api/demo/text-file</code><span class="endpoint-note">Admin</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/home/access</code><span class="endpoint-note">Service</span></div>
+            <div class="endpoint-row"><span class="method write">POST</span><code>/api/home/applications/:appId/file-count</code><span class="endpoint-note">Privé</span></div>
+          </details>
+          <details class="endpoint-group">
+            <summary>Export des données</summary>
+            <p class="endpoint-help">Lecture seule pour les programmes, sans session. Le jeton se crée dans l’administration.</p>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/export/:appId</code><span class="endpoint-note">Jeton</span></div>
+          </details>
+          <details class="endpoint-group">
+            <summary>Administration</summary>
+            <p class="endpoint-help">Disponible uniquement si <code>ADMIN_EMAILS</code> est configuré. Les données exigent la session d’un administrateur.</p>
+            <div class="endpoint-row"><span class="method">GET</span><code>/admin</code><span class="endpoint-note">Page</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/admin/login</code><span class="endpoint-note">Connexion</span></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/admin/status</code><a href="/api/admin/status" aria-label="Ouvrir les statistiques">↗</a></div>
+            <div class="endpoint-row"><span class="method">GET</span><code>/api/admin/users</code><span class="endpoint-note">Admin</span></div>
+          </details>
+          <p class="endpoint-help">Les requêtes <code>OPTIONS</code> de précontrôle CORS sont prises en charge pour les origines autorisées.</p>
+          <div class="stack"><span>STACK</span> Node.js <b>·</b> Fastify <b>·</b> SQLite <b>·</b> Google APIs <b>·</b> Podman</div>
+        </section>
+      </div>
+    </main>
+
+    <!-- layout:footer -->
+  </div>
+</body>
+</html>

@@ -13,7 +13,7 @@ function setup() {
   } };
   registerDemoTextRoutes(app, {
     config: { publicBaseUrl: 'https://auth.nicolabz.dev' },
-    requireUser(request) {
+    requireAdmin(request) {
       if (!request.user) throw new AppError(401, 'UNAUTHENTICATED', 'Connecte-toi avec Google.');
       return request.user;
     },
@@ -35,7 +35,7 @@ const request = (overrides = {}) => ({
   ...overrides
 });
 
-test('Un compte connecté peut créer un TXT uniquement sur l’origine du serveur', async () => {
+test('Un administrateur peut créer un TXT uniquement sur l’origine du serveur', async () => {
   const { handler, reply, uploaded } = setup();
   await handler(request(), reply);
   assert.equal(reply.status, 201);

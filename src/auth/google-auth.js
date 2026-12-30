@@ -6,13 +6,18 @@ const { OAuth2Client } = googleAuth;
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 
+/** Seule la page /demo crée des fichiers visibles ; réautoriser Drive depuis le header ne le demande pas. */
+function needsVisibleFiles(flow) {
+  return flow.type === 'drive' && flow.appId === 'demo' && new URL(flow.returnTo).pathname === '/demo';
+}
+
 function requestedScopes(flow, clientApps) {
   if (flow.type === 'login') {
     return clientApps.driveRequiredApps.has(flow.appId)
       ? ['openid', 'email', 'profile', DRIVE_SCOPE]
       : ['openid', 'email', 'profile'];
   }
-  return flow.appId === 'demo'
+  return needsVisibleFiles(flow)
     ? ['openid', 'email', DRIVE_SCOPE, DRIVE_FILE_SCOPE]
     : ['openid', 'email', DRIVE_SCOPE];
 }
@@ -64,7 +69,7 @@ export function createGoogleAuth(config) {
       if (requiresDrive(flow)) {
         const scopes = (tokens.scope || '').split(' ');
         requireCondition(scopes.includes(DRIVE_SCOPE), 403, 'DRIVE_PERMISSION_MISSING', 'Autorisation Google Drive manquante.');
-        if (flow.appId === 'demo') {
+        if (needsVisibleFiles(flow)) {
           requireCondition(scopes.includes(DRIVE_FILE_SCOPE), 403, 'DRIVE_FILE_PERMISSION_MISSING',
             'Autorisation de création de fichiers Google Drive manquante.');
         }

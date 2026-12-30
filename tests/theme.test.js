@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { loadConfig } from '../src/config.js';
 import { createApp } from '../src/http/app.js';
 
-const PAGES = ['/', '/demo', '/admin', '/admin/applications', '/admin/access'];
+const NAV_LINKS = ['/', '/admin/service', '/admin', '/admin/applications', '/admin/access'];
+const PAGES = [...NAV_LINKS, '/demo', '/confidentialite'];
 
 async function createTestApp(t) {
   const config = loadConfig({
@@ -11,7 +12,8 @@ async function createTestApp(t) {
     GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'test-secret',
     TOKEN_ENCRYPTION_KEY_BASE64: Buffer.alloc(32, 7).toString('base64'), ADMIN_EMAILS: 'admin@example.org'
   });
-  const app = await createApp({ config, repo: {}, auth: {}, google: {}, sync: {}, drive: {}, database: {} });
+  const repo = { sessions: { find: () => ({ id: 1, email: 'admin@example.org' }) } };
+  const app = await createApp({ config, repo, auth: {}, google: {}, sync: {}, drive: {}, database: {} });
   t.after(() => app.close());
   return url => app.inject({ method: 'GET', url });
 }
@@ -22,15 +24,17 @@ test('Toutes les pages partagent le header du design system et signalent la page
     const { body } = await get(url);
     assert.equal(body.match(/<header class="nz-header">/g).length, 1);
     assert.doesNotMatch(body, /<!-- layout:/);
-    assert.deepEqual([...body.matchAll(/href="([^"]+)" aria-current="page"/g)].map(match => match[1]), [url]);
+    assert.deepEqual([...body.matchAll(/href="([^"]+)" aria-current="page"/g)].map(match => match[1]),
+      NAV_LINKS.includes(url) ? [url] : []);
     const links = [...body.matchAll(/class="nz-nav-link" href="([^"]+)"/g)].map(match => match[1]);
-    assert.deepEqual(links, PAGES);
+    assert.deepEqual(links, NAV_LINKS);
+    assert.match(body, /<footer class="nz-footer">.*href="\/confidentialite"/);
   }
 });
 
 test('La connexion depuis le header d’une page admin y revient', async t => {
   const get = await createTestApp(t);
-  assert.match((await get('/')).body, /data-login href="\/demo\/login"/);
+  assert.match((await get('/')).body, /data-login href="\/login"/);
   assert.match((await get('/admin/access')).body, /data-login href="\/admin\/login\?page=access"/);
 });
 
@@ -45,4 +49,7 @@ test('Chaque ressource et chaque icône citée par les pages est servie', async 
   }
   // Importée par components.css.
   assert.equal((await get('/theme/tables.css')).statusCode, 200);
+  for (const [, path] of (await get('/theme/fonts.css')).body.matchAll(/url\("\.\.(\/fonts\/[^"]+)"\)/g)) {
+    assert.equal((await get(path)).headers['content-type'], 'font/woff2');
+  }
 });

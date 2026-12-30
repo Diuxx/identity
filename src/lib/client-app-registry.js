@@ -1,4 +1,5 @@
 import { buildClientApps, registerDemoApp, replaceClientApps } from './client-apps.js';
+import { DEFAULT_APP_COLOR, defaultAppName, parseIcon } from './app-presentation.js';
 import { requireCondition } from './errors.js';
 
 /**
@@ -13,7 +14,7 @@ export function createClientAppRegistry({ config, repo }) {
   }
 
   function load() {
-    replaceClientApps(config.clientApps, build(repo.clientApps.list().filter(app => app.revokedAt === null)));
+    replaceClientApps(config.clientApps, build(list().filter(app => app.revokedAt === null)));
   }
 
   function list() {
@@ -28,8 +29,15 @@ export function createClientAppRegistry({ config, repo }) {
 
   return {
     list,
-    add({ id, origins, requiresDrive = false, multiple = false }) {
-      const app = { id, origins, requiresDrive, multiple };
+    listActive: () => list().filter(app => app.revokedAt === null),
+    findIcon: appId => repo.clientApps.findIcon(appId),
+    // `icon` est le contenu du fichier en base64, ou null pour la retirer.
+    add({ id, origins, requiresDrive = false, multiple = false,
+      name = defaultAppName(id), description = '', color = DEFAULT_APP_COLOR, icon = null }) {
+      const app = {
+        id, origins, requiresDrive, multiple, name: name.trim(), description: description.trim(), color,
+        icon: icon && parseIcon(icon)
+      };
       // Les applications révoquées comptent aussi : leur identifiant et leurs origines restent réservés.
       build([...list(), app]);
       repo.clientApps.create(app);
@@ -41,6 +49,10 @@ export function createClientAppRegistry({ config, repo }) {
       requireCondition(current, 404, 'UNKNOWN_APP', 'Application inconnue.');
       const app = {
         id: appId,
+        name: (changes.name ?? current.name).trim(),
+        description: (changes.description ?? current.description).trim(),
+        color: changes.color ?? current.color,
+        icon: changes.icon && parseIcon(changes.icon),
         origins: changes.origins ?? current.origins,
         requiresDrive: changes.requiresDrive ?? current.requiresDrive,
         multiple: changes.multiple ?? current.multiple,

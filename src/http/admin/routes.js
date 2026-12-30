@@ -1,4 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { APP_COLORS } from '../../lib/app-presentation.js';
+import { googleStartUrl } from '../google-start.js';
+import { sendIcon } from '../icon.js';
 import { readPage } from '../layout/page.js';
 import { requireCondition } from '../../lib/errors.js';
 
@@ -12,7 +15,8 @@ const pages = [
   content: readPage(new URL(filename, import.meta.url), { currentPath: route, loginPath })
 }));
 const assets = [
-  { route: '/admin/admin.css', filename: 'admin.css', contentType: 'text/css; charset=utf-8' },
+  ...['admin', 'dashboard', 'applications'].map(name => (
+    { route: `/admin/${name}.css`, filename: `${name}.css`, contentType: 'text/css; charset=utf-8' })),
   ...['admin', 'applications', 'access'].map(name => (
     { route: `/admin/${name}.js`, filename: `${name}.js`, contentType: 'text/javascript; charset=utf-8' }))
 ].map(asset => ({
@@ -21,6 +25,11 @@ const assets = [
 }));
 
 const appSettings = {
+  name: { type: 'string', maxLength: 40, pattern: '\\S' },
+  description: { type: 'string', maxLength: 120 },
+  color: { enum: APP_COLORS },
+  // Fichier SVG, PNG ou WebP en base64 ; null retire l'icône.
+  icon: { type: ['string', 'null'] },
   origins: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', maxLength: 255 } },
   requiresDrive: { type: 'boolean' },
   multiple: { type: 'boolean' }
@@ -60,14 +69,7 @@ const loginReturnPaths = new Map([
  * Les pages servies ne contiennent aucune donnée : elles proviennent
  * uniquement de /api/admin/*, qui vérifie les droits à chaque requête.
  */
-export function registerAdminRoutes(app, { config, repo, clientAppRegistry, exportTokens, requireUser, isAdmin, requireServiceOrigin }) {
-  function requireAdmin(request) {
-    const user = requireUser(request);
-    requireCondition(isAdmin(user),
-      403, 'ADMIN_REQUIRED', 'Ce compte n’est pas administrateur.');
-    return user;
-  }
-
+export function registerAdminRoutes(app, { config, repo, clientAppRegistry, exportTokens, requireAdmin, requireAdminRead }) {
   // Le navigateur envoie toujours Origin sur une écriture : son absence est refusée.
   function requireAdminWrite(request) {
     requireCondition(request.headers.origin === config.publicBaseUrl,
@@ -83,24 +85,23 @@ export function registerAdminRoutes(app, { config, repo, clientAppRegistry, expo
   }
 
   app.get('/admin/login', (request, reply) => {
-    // L'application interne « demo » est la seule associée à l'origine du service.
-    const url = new URL('/auth/google/start', config.publicBaseUrl);
-    url.searchParams.set('app', 'demo');
     const returnPath = loginReturnPaths.get(request.query.page) ?? '/admin';
-    url.searchParams.set('return_to', new URL(returnPath, config.publicBaseUrl).href);
-    return reply.redirect(url.href);
+    return reply.redirect(googleStartUrl(config.publicBaseUrl, 'login', returnPath));
   });
 
   app.get('/api/admin/users', async (request, reply) => {
-    requireServiceOrigin(request);
-    requireAdmin(request);
+    requireAdminRead(request);
     return reply.header('Cache-Control', 'no-store').send({ users: repo.users.listAccounts() });
   });
 
   app.get('/api/admin/applications', async (request, reply) => {
-    requireServiceOrigin(request);
-    requireAdmin(request);
+    requireAdminRead(request);
     return reply.header('Cache-Control', 'no-store').send({ applications: clientAppRegistry.list() });
+  });
+
+  app.get('/api/admin/applications/:appId/icon', async (request, reply) => {
+    requireAdminRead(request);
+    return sendIcon(reply, clientAppRegistry.findIcon(request.params.appId));
   });
 
   app.post('/api/admin/applications', { schema: createAppSchema }, async (request, reply) => {
@@ -115,8 +116,7 @@ export function registerAdminRoutes(app, { config, repo, clientAppRegistry, expo
 
   // Chaque administrateur ne voit et ne gère que ses propres jetons.
   app.get('/api/admin/export-tokens', async (request, reply) => {
-    requireServiceOrigin(request);
-    const user = requireAdmin(request);
+    const user = requireAdminRead(request);
     return reply.header('Cache-Control', 'no-store').send({ exportTokens: exportTokens.list(user.id) });
   });
 

@@ -3,3 +3,27 @@ button, input, textarea, select { font: inherit; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 [hidden] { display: none !important; }
+
+/* Header : pastille d'état et photo de profil, comme dans Pécule. */
+.nz-status-indicator { color: var(--color-text-secondary); white-space: nowrap; }
+.nz-status-dot { background: #929c96; }
+.nz-status-indicator[data-state="success"] .nz-status-dot { background: var(--color-data1); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-data1) 22%, transparent); }
+.nz-status-indicator[data-state="attention"] .nz-status-dot { background: #d9957a; box-shadow: 0 0 0 3px color-mix(in srgb, #d9957a 22%, transparent); }
+.nz-header .nz-theme-toggle { width: var(--control-height); min-width: 40px; padding: 0; }
+.nz-profile-menu, .nz-profile-trigger img { display: block; }
+.nz-profile-trigger { display: flex; }
+.nz-profile-trigger.has-photo { box-shadow: 0 0 0 2px var(--color-data1); }
+.nz-footer { padding-block: var(--space-6); }
+.nz-main a.text-link { color: var(--color-accent); text-underline-offset: 3px; }
+
+/* Couleurs du cadre des applications : voir APP_COLORS dans src/lib/app-presentation.js. */
+[data-color="peche"] { --tint: #ffe6cf; }
+[data-color="vert"] { --tint: #d9e8df; }
+[data-color="prune"] { --tint: #f3e4ef; }
+[data-color="bleu"] { --tint: #dce6f3; }
+[data-color="gris"] { --tint: #e2eae6; }
+[data-theme="dark"] [data-color="peche"] { --tint: #ead0b8; }
+[data-theme="dark"] [data-color="vert"] { --tint: #cfddd5; }
+[data-theme="dark"] [data-color="prune"] { --tint: #dfcbd9; }
+[data-theme="dark"] [data-color="bleu"] { --tint: #c4d2e4; }
+[data-theme="dark"] [data-color="gris"] { --tint: #c3d0c9; }

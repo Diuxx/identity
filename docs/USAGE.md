@@ -87,7 +87,7 @@ curl -fsS https://auth.example.org/health
 The service and journal commands apply to the Quadlet installation. For
 standalone Podman, use `podman ps` and
 `podman logs --tail 100 nicolabz-identity`. A successful health response checks
-the API and SQLite only; test `/demo` with a Google account separately.
+the API and SQLite only; test `/demo` with an admin Google account separately.
 
 Back up SQLite and the encryption key securely before updating. For a live
 SQLite database, use SQLite's online backup rather than copying only the
@@ -123,12 +123,31 @@ before using it.
 
 ## Home Page Applications
 
-The public home page and `GET /api/public/applications` expose registered
-application IDs and their `requiresDrive` and `multiple` settings, excluding
-the internal demo. They do not expose origins, credentials, or file names.
-`requiresDrive: false` means Drive is optional at login, not forbidden.
-Protect the service at the reverse proxy if application IDs or settings
-should not be public.
+The public home page presents every authorized application, in ID order, with the
+name, description, icon, and color entered at
+[`/admin/applications`](#managing-applications). Each card links to the first
+origin of the application. Adding or revoking an application updates the page
+immediately.
+
+`GET /api/public/applications` exposes the same information with the application
+ID, `requiresDrive`, and `multiple`, excluding the internal demo. It does not
+expose the other origins, credentials, or file names. `requiresDrive: false` means
+Drive is optional at login, not forbidden. Protect the service at the reverse proxy
+if this information should not be public.
+
+The privacy page at `/confidentialite` is linked from every page, as Google requires
+to publish the OAuth application. Its date, publisher, hosting, and contact
+address are in `src/http/privacy/index.html`; update them when they change. Its text states the default 14-day session; update it
+if `SESSION_DAYS` changes.
+
+The header shows the Drive state of the signed-in account. **Drive à réautoriser**
+appears once Google has refused the stored token, which the service only detects
+when it uses Drive, and disappears after a new authorization.
+
+## Service Page
+
+Admins see the service status, aggregate statistics, and API routes at
+`/admin/service`. Other visitors are redirected to the home page.
 
 The **Compter mes fichiers** button counts JSON sync files only for the
 currently signed-in Google account. It explicitly reads Drive on demand;
@@ -152,11 +171,12 @@ ADMIN_EMAILS=admin@example.org
 
 - The page shows each account's email, name, first and latest login, whether it
   has an unexpired session, and whether a Drive credential is stored.
-- After an admin signs in, **Comptes**, **Applications**, and **Accès** links
-  appear in the header of the home page and `/demo`. Other visitors do not see them.
+- After an admin signs in, **Service**, **Comptes**, **Applications**, and **Accès**
+  links appear in the header, and **Démo** in the user menu. Other visitors do not
+  see them, and the server redirects them away from `/admin/service` and `/demo`.
 - Refused logins are not recorded, and the application used is not tracked.
-- When `ADMIN_EMAILS` is empty or absent, the admin routes are not registered
-  and return `404`.
+- When `ADMIN_EMAILS` is empty or absent, the admin routes and `/demo` are not
+  registered and return `404`.
 - If `ALLOWED_EMAILS` is set, every admin email must also be in it; otherwise
   the service refuses to start.
 - Admin rights are checked on each request. Restart the service after changing
@@ -173,7 +193,11 @@ without a restart.
 | Setting | Rule |
 | --- | --- |
 | ID | Lowercase letter, then up to 39 characters among `a-z`, `0-9`, `_`, `-`. Immutable: it names the Drive files. `demo` is reserved |
-| Origins | Exact origins without a path, each used by one application. HTTPS only in production; `http://localhost` is accepted in development. The `PUBLIC_BASE_URL` origin is reserved |
+| Name | Shown on the home page, 1–40 characters. Defaults to the capitalized ID |
+| Description | Shown on the home page, 120 characters at most |
+| Icon | SVG, PNG, or WebP, 200 KiB at most, preferably square. Without one, the initial of the name is shown |
+| Color | Background of the icon: `peche`, `vert`, `prune`, `bleu`, or `gris` |
+| Origins | The home page opens the first one. Exact origins without a path, each used by one application. HTTPS only in production; `http://localhost` is accepted in development. The `PUBLIC_BASE_URL` origin is reserved |
 | `requiresDrive` | Requests Drive at the next login; existing sessions are unchanged |
 | `multiple` | Enables named JSON files. Disabling it blocks access without deleting files |
 
@@ -182,6 +206,10 @@ Google logins in progress. It does not delete Drive files or end user sessions,
 which are shared by all applications. Reauthorizing restores the same settings.
 A revoked application keeps its ID and origins reserved, and there is no
 permanent deletion, so that another application cannot take over its files.
+
+Names, descriptions, icons, and colors use SQLite schema version 4. Back up SQLite
+before this update: earlier versions refuse to open a migrated database. Existing
+applications get their capitalized ID as name, and no description or icon.
 
 ### Migrating from CLIENT_APPS_JSON
 
@@ -254,7 +282,7 @@ Access**:
 
 - `openid`, `email`, and `profile` for Google identity.
 - `https://www.googleapis.com/auth/drive.appdata` for application sync data.
-- `https://www.googleapis.com/auth/drive.file` only for the internal `/demo`
+- `https://www.googleapis.com/auth/drive.file` only for the admin `/demo`
   feature that creates visible text files in the user's Drive.
 
 For OAuth redirect URIs, retain the existing server callbacks; no new callback
@@ -328,7 +356,7 @@ and resolve the conflict; the server does not merge documents automatically.
 
 ## HTTP Routes
 
-Paths are relative to `PUBLIC_BASE_URL`. The dashboard lists these functional
+Paths are relative to `PUBLIC_BASE_URL`. The Service page lists these functional
 routes; the tables below describe their contracts. Static assets are listed
 separately. JSON examples are illustrative, not live service data.
 
@@ -358,30 +386,37 @@ request body limit is 1 MiB; the demo text endpoint has a smaller limit.
 
 | Method | Route | Access | Success |
 | --- | --- | --- | --- |
-| GET | `/` | Public | HTML dashboard |
+| GET | `/` | Public | HTML home page |
+| GET | `/confidentialite` | Public | HTML privacy page |
+| GET | `/login` | Public | `302` to the Google login start, returning to `/` |
+| GET | `/login/drive` | Public redirect; destination requires a session | `302` to the Drive authorization start, returning to `/` |
 | GET | `/health` | Public | `200` with `{"status":"ok"}` after a local SQLite check |
-| GET | `/api/public/status` | Public | `200` with local checks and aggregate statistics |
-| GET | `/api/public/applications` | Public | `200` with registered app IDs and options, excluding `demo` |
+| GET | `/api/public/status` | Public | `200` with local checks |
+| GET | `/api/public/applications` | Public | `200` with the authorized applications, excluding `demo` |
+| GET | `/api/public/applications/:appId/icon` | Public | `200` with the icon; `404` without one or once revoked |
 | GET | `/api/session` | Public | `200` with session state; `user` is `null` when anonymous |
 | POST | `/api/logout` | Allowed origin | `200` with `{"ok":true}`; removes the current session if present |
 | POST | `/api/drive/disconnect` | Session, allowed origin | `200` with `{"ok":true}`; removes the local Drive credential |
 | GET | `/api/home/access` | Service origin | `200` with `{"isAdmin":false}`; controls the administration menu |
 | POST | `/api/home/applications/:appId/file-count` | Session, service origin, Drive | `200` with counts for the signed-in user |
 
-`GET /api/public/status` returns
-`{"status":"ok","checks":{"api":"ok","sqlite":"ok"},"statistics":{"totalUsers":0,"activeUsers":0,"connectedDrives":0,"registeredApplications":0}}`.
+`GET /api/public/status` returns `{"status":"ok","checks":{"api":"ok","sqlite":"ok"}}`.
+`GET /api/admin/status` adds
+`"statistics":{"totalUsers":0,"activeUsers":0,"connectedDrives":0,"registeredApplications":0}`.
 These checks do not test Google services.
 `GET /api/public/applications` returns
-`{"applications":[{"id":"pecule","requiresDrive":true,"multiple":true}]}`.
+`{"applications":[{"id":"pecule","name":"Pécule","description":"...","color":"peche","url":"https://pecule.example.org","iconUrl":"/api/public/applications/pecule/icon?v=1","requiresDrive":true,"multiple":true}]}`,
+where `iconUrl` is `null` without an icon.
 The anonymous session response is
-`{"authenticated":false,"user":null,"driveConnected":false}`. When signed
-in, `user` contains `id`, `email`, `name`, and `picture`; `driveConnected`
-only indicates that a local credential exists, not that Google still accepts it.
+`{"authenticated":false,"user":null,"driveConnected":false,"driveReconnectRequired":false}`.
+When signed in, `user` contains `id`, `email`, `name`, and `picture`; `driveConnected`
+only indicates that a local credential exists, and `driveReconnectRequired` that
+Google refused it the last time it was used.
 
 For example, the file-count response is
 `{"appId":"pecule","legacy":1,"named":2,"total":3}`. It reads Drive metadata
 on demand, including named files when multi-file mode is disabled. See
-[Home Page Applications](#home-page-applications).
+[Service Page](#service-page).
 
 ### Administration
 
@@ -391,12 +426,15 @@ These routes exist only when `ADMIN_EMAILS` is set.
 | --- | --- | --- | --- |
 | GET | `/admin` | Public shell without account data | HTML admin page |
 | GET | `/admin/applications` | Public shell without application data | HTML application manager |
+| GET | `/admin/service` | Admin session; others are redirected to `/` | HTML service page |
 | GET | `/admin/access` | Public shell without token data | HTML export token manager |
 | GET | `/admin/login` | Public | `302` to the Google login start, returning to `/admin`, or to `/admin/applications` with `?page=applications`, or to `/admin/access` with `?page=access` |
+| GET | `/api/admin/status` | Admin session, service origin | `200` with local checks and aggregate statistics |
 | GET | `/api/admin/users` | Admin session, service origin | `200` with `{"users":[...]}`, latest login first |
 | GET | `/api/admin/applications` | Admin session, service origin | `200` with `{"applications":[...]}`, including revoked ones |
-| POST | `/api/admin/applications` | Admin session, service origin | `{"id":"pecule","origins":["https://pecule.example.org"],"requiresDrive":true,"multiple":true}`; `201` with `{"application":{...}}` |
-| PATCH | `/api/admin/applications/:appId` | Admin session, service origin | Any of `origins`, `requiresDrive`, `multiple`, `revoked`; `200` with `{"application":{...}}` |
+| GET | `/api/admin/applications/:appId/icon` | Admin session, service origin | `200` with the icon, including for a revoked application |
+| POST | `/api/admin/applications` | Admin session, service origin | Optional `name`, `description`, `color`, and `icon`, with `{"id":"pecule","origins":["https://pecule.example.org"],"requiresDrive":true,"multiple":true}`; `201` with `{"application":{...}}` |
+| PATCH | `/api/admin/applications/:appId` | Admin session, service origin | Any of `name`, `description`, `color`, `icon`, `origins`, `requiresDrive`, `multiple`, `revoked`; `200` with `{"application":{...}}` |
 | GET | `/api/admin/export-tokens` | Admin session, service origin | `200` with `{"exportTokens":[...]}`, only those of the signed-in admin |
 | POST | `/api/admin/export-tokens` | Admin session, service origin | `{"name":"Cortex","apps":["pecule"],"expiresInDays":365}`; `201` with `{"token":"nzx_...","exportToken":{...}}` |
 | DELETE | `/api/admin/export-tokens/:id` | Admin session, service origin | `200` with `{"ok":true}`; `404` for another admin's token |
@@ -404,8 +442,9 @@ These routes exist only when `ADMIN_EMAILS` is set.
 
 Each user contains `id`, `email`, `name`, `firstLoginAt`, `lastLoginAt`
 (milliseconds since the Unix epoch), `hasActiveSession`, and `driveConnected`.
-Each application contains `id`, `origins`, `requiresDrive`, `multiple`,
-`createdAt`, `updatedAt`, and `revokedAt` (`null` when authorized).
+Each application contains `id`, `name`, `description`, `color`, `hasIcon`, `origins`, `requiresDrive`, `multiple`,
+`createdAt`, `updatedAt`, and `revokedAt` (`null` when authorized). `icon` is sent
+as the Base64 content of the file, or `null` to remove it.
 Each export token contains `id`, `name`, `apps`, `createdAt`, `expiresAt` (`null`
 when permanent), and `lastUsedAt` (`null` when never used). On creation, `name` has
 1–60 characters, `apps` lists 1–20 distinct authorized applications, and
@@ -422,10 +461,10 @@ Requests from other origins, including registered applications, receive
 | GET | `/auth/google/callback` | Google OAuth flow | `302` to the approved return URL with `auth=connected` |
 | GET | `/auth/drive/start?app=<id>&return_to=<url>` | Session | `302` to Google for Drive authorization |
 | GET | `/auth/drive/callback` | Google OAuth flow, same session | `302` to the approved return URL with `drive=connected` |
-| GET | `/demo` | Public | HTML demo; `/demo/` redirects to it |
+| GET | `/demo` | Admin session; others are redirected to `/` | HTML demo; `/demo/` redirects to it |
 | GET | `/demo/login` | Public | `302` to the demo's Google login start |
-| GET | `/demo/drive` | Public redirect; destination requires a session | `302` to the demo's Drive authorization start |
-| POST | `/api/demo/text-file` | Session, service origin, Drive | `201` with the created visible Drive text file |
+| GET | `/demo/drive` | Admin session; others are redirected to `/` | `302` to the demo's Drive authorization start |
+| POST | `/api/demo/text-file` | Admin session, service origin, Drive | `201` with the created visible Drive text file |
 
 The OAuth start routes require a registered `app` and an absolute `return_to`
 URL with an origin registered for that app. Encode query values when building
@@ -473,6 +512,7 @@ Application errors handled by the server return JSON in this shape:
 | --- | --- | --- |
 | 400 | `VALIDATION_FAILED` | Invalid request body or query parameters |
 | 400 | `INVALID_APPLICATION` | Invalid application ID, origin, or option |
+| 400 | `INVALID_ICON` | The application icon is not an SVG, PNG, or WebP image |
 | 400 | `INVALID_SYNC_FILENAME` | Invalid named-file source or destination |
 | 400 | `GOOGLE_AUTH_DECLINED` | Google login or authorization was refused |
 | 401 | `UNAUTHENTICATED` | A required session is missing |
@@ -489,6 +529,7 @@ Application errors handled by the server return JSON in this shape:
 | 409 | `SYNC_FILENAME_EXISTS` / `DUPLICATE_DRIVE_FILES` | Destination exists or Drive contains duplicate names |
 | 409 | `DRIVE_NOT_CONNECTED` / `DRIVE_RECONNECT_REQUIRED` / `DRIVE_ACCESS_DENIED` | Drive authorization is missing, expired, or denied |
 | 413 | `PAYLOAD_TOO_LARGE` / `TEXT_FILE_TOO_LARGE` | The applicable request or text content limit was exceeded |
+| 413 | `ICON_TOO_LARGE` | The application icon exceeds 200 KiB |
 | 413 | `EXPORT_TOO_LARGE` | The export exceeds 200 files or 50 MiB |
 | 429 | `EXPORT_IN_PROGRESS` | An export is already running with this token |
 | 502 | `DRIVE_API_FAILED` / `GOOGLE_NETWORK_FAILED` | Google Drive failed or could not be reached |
@@ -500,9 +541,9 @@ Do not treat a failed or timed-out write as proof that Drive did not apply it.
 
 ### Static assets
 
-The server also provides `/favicon.svg`, `/home/*`, `/demo/*`, and `/layout/*`
-styles and scripts, and the design system files under `/theme/*`. `/admin/*`
-assets are served only when `ADMIN_EMAILS` is set.
+The server also provides `/favicon.svg`, `/home/*`, and `/layout/*` styles and
+scripts, and the design system files under `/theme/*` and `/fonts/*`. `/admin/*` and
+`/demo/*` assets are served only when `ADMIN_EMAILS` is set.
 
 ### Design system
 

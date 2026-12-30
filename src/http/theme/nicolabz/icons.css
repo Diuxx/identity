@@ -1,4 +1,4 @@
-/* Copié de nicolabz-design-system, commit df1728d. Ne pas modifier : npm run sync:design-system. */
+/* Copié de nicolabz-design-system, commit 3c44743. Ne pas modifier : npm run sync:design-system. */
 .nz-icon {
   display: inline-block;
   width: 20px;
@@ -7,7 +7,7 @@
   vertical-align: -0.125em;
   fill: none;
   stroke: currentColor;
-  stroke-width: 2;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }

@@ -28,6 +28,7 @@ export function createGoogleDrive({ config, repo, google, http = fetch }) {
     } catch (error) {
       if (error instanceof AppError) throw error;
       if (error?.message?.includes('invalid_grant')) {
+        repo.drive.markReconnectRequired(userId);
         throw new AppError(409, 'DRIVE_RECONNECT_REQUIRED', 'Autorisation Drive expirée ou révoquée. Reconnecte Drive.');
       }
       throw new AppError(502, 'GOOGLE_TOKEN_FAILED', 'Impossible de renouveler le jeton Google Drive.');

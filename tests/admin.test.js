@@ -57,7 +57,7 @@ test('ADMIN_EMAILS est facultatif, normalisé et cohérent avec ALLOWED_EMAILS',
 
 test('Sans ADMIN_EMAILS, les routes admin n’existent pas', async t => {
   const { app } = await fixture(t, {});
-  for (const url of ['/admin', '/admin/login', '/admin/admin.js', '/api/admin/users']) {
+  for (const url of ['/admin', '/admin/login', '/admin/admin.js', '/api/admin/users', '/admin/service', '/api/admin/status', '/demo']) {
     assert.equal((await app.inject({ method: 'GET', url })).statusCode, 404);
   }
 });
@@ -135,8 +135,8 @@ test('Le menu d’administration est signalé au seul administrateur, depuis le 
   assert.equal((await access('admin-session', { origin: 'https://todo.example.org' })).statusCode, 403);
 
   for (const url of ['/', '/demo']) {
-    const page = await app.inject({ method: 'GET', url });
-    for (const path of ['/admin', '/admin/applications', '/admin/access']) {
+    const page = await app.inject({ method: 'GET', url, cookies: { '__Host-nicolabz_sid': 'admin-session' } });
+    for (const path of ['/admin/service', '/admin', '/admin/applications', '/admin/access']) {
       assert.ok(page.body.includes(`<a class="nz-nav-link" href="${path}" data-admin hidden>`));
     }
   }

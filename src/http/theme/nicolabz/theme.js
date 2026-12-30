@@ -1,4 +1,4 @@
-// Copié de nicolabz-design-system, commit df1728d. Ne pas modifier : npm run sync:design-system.
+// Copié de nicolabz-design-system, commit 3c44743. Ne pas modifier : npm run sync:design-system.
 (() => {
   const storageKey = "nicolabz-theme";
   const root = document.documentElement;

@@ -13,8 +13,8 @@ const google = createGoogleAuth({
   ]), true)
 });
 
-const flow = (type, appId) => ({
-  type, appId, nonce: 'test-nonce', codeVerifier: 'test-code-verifier'
+const flow = (type, appId, returnTo = 'https://auth.nicolabz.dev/demo') => ({
+  type, appId, returnTo, nonce: 'test-nonce', codeVerifier: 'test-code-verifier'
 });
 
 test('Le consentement de demo inclut drive.file pour les fichiers visibles', () => {
@@ -26,6 +26,13 @@ test('Le consentement de demo inclut drive.file pour les fichiers visibles', () 
   assert.equal(url.searchParams.get('access_type'), 'offline');
   assert.equal(url.searchParams.get('prompt'), 'consent');
   assert.equal(url.searchParams.get('redirect_uri'), 'https://auth.nicolabz.dev/auth/drive/callback');
+});
+
+test('Réautoriser Drive depuis le header ne demande pas l’accès aux fichiers visibles', () => {
+  const url = new URL(google.buildAuthorizationUrl(flow('drive', 'demo', 'https://auth.nicolabz.dev/'), 'test-state'));
+  const scopes = url.searchParams.get('scope').split(' ');
+  assert.ok(scopes.includes('https://www.googleapis.com/auth/drive.appdata'));
+  assert.ok(!scopes.includes('https://www.googleapis.com/auth/drive.file'));
 });
 
 test('Les applications habituelles conservent seulement drive.appdata', () => {
