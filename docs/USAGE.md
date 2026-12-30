@@ -136,9 +136,9 @@ Drive is optional at login, not forbidden. Protect the service at the reverse pr
 if this information should not be public.
 
 The privacy page at `/confidentialite` is linked from every page, as Google requires
-to publish the OAuth application. Before publishing, replace the bracketed
-placeholders in `src/http/privacy/index.html`: date, publisher, hosting provider and
-country, and contact address. Its text states the default 14-day session; update it
+to publish the OAuth application. Before publishing, replace the bracketed hosting
+provider and country in `src/http/privacy/index.html`, and check the date, publisher,
+and contact address. Its text states the default 14-day session; update it
 if `SESSION_DAYS` changes.
 
 The header shows the Drive state of the signed-in account. **Drive à réautoriser**
