@@ -8,8 +8,7 @@
   <meta name="robots" content="noindex">
   <title>Nicolabz Identity · Applications</title>
   <!-- layout:head -->
-  <link rel="stylesheet" href="/home/home.css">
-  <link rel="stylesheet" href="/admin/admin.css">
+  <link rel="stylesheet" href="/admin/applications.css">
   <script src="/admin/applications.js" type="module"></script>
 </head>
 <body class="nz-base">
@@ -24,22 +23,21 @@
         </div>
         <div class="nz-page-actions">
           <a id="login" class="nz-button nz-button-primary" href="/admin/login?page=applications" hidden>Continuer avec Google</a>
-          <button id="add" class="nz-button nz-button-secondary" type="button" hidden>Ajouter une application</button>
           <button id="refresh" class="nz-button nz-button-secondary" type="button" hidden>Actualiser</button>
+          <button id="add" class="nz-button nz-button-primary" type="button" hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#plus"></use></svg>Ajouter une application</button>
         </div>
       </div>
 
-      <section id="applications" class="detail-panel accounts" aria-labelledby="applications-title" hidden>
-        <div class="section-heading">
-          <h2 id="applications-title">Applications déclarées</h2>
-        </div>
-        <div class="table-scroll" role="region" aria-labelledby="applications-title" tabindex="0">
-          <table>
+      <section id="applications" class="nz-panel" aria-label="Applications déclarées" hidden>
+        <div class="nz-table-container" role="region" aria-label="Tableau des applications" tabindex="0">
+          <table class="nz-table apps-table">
+            <colgroup><col width="15%"><col width="26%"><col width="15%"><col width="8%"><col width="11%"><col width="9%"><col width="16%"></colgroup>
             <thead>
               <tr>
                 <th scope="col">Application</th>
-                <th scope="col">Origines autorisées</th>
-                <th scope="col">Drive à la connexion</th>
+                <th scope="col">Description</th>
+                <th scope="col">Adresse</th>
+                <th scope="col">Drive</th>
                 <th scope="col">Fichiers</th>
                 <th scope="col">Statut</th>
                 <th scope="col">Actions</th>
@@ -50,36 +48,78 @@
         </div>
       </section>
     </main>
+
+    <!-- layout:footer -->
   </div>
 
-  <dialog id="editor" class="admin-dialog" aria-labelledby="editor-title">
+  <dialog id="editor" class="nz-dialog editor" aria-labelledby="editor-title">
     <form id="editor-form">
       <h2 id="editor-title">Ajouter une application</h2>
-      <label for="app-id">Identifiant</label>
-      <input id="app-id" name="id" required maxlength="40" pattern="[a-z][a-z0-9_\-]*" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="app-id-help">
-      <p id="app-id-help" class="field-help">Minuscules, chiffres, tirets. Il nomme les fichiers dans Drive et ne pourra plus être modifié.</p>
-      <label for="app-origins">Origines autorisées</label>
-      <textarea id="app-origins" name="origins" rows="3" required spellcheck="false" placeholder="https://pecule.example.org" aria-describedby="app-origins-help"></textarea>
-      <p id="app-origins-help" class="field-help">Une adresse par ligne, sans chemin. Chaque origine n’appartient qu’à une application.</p>
-      <label class="checkbox"><input id="app-requires-drive" type="checkbox"> Demander l’accès à Drive dès la connexion</label>
-      <label class="checkbox"><input id="app-multiple" type="checkbox" aria-describedby="app-multiple-help"> Autoriser plusieurs fichiers JSON par utilisateur</label>
-      <p id="app-multiple-help" class="field-help">Désactiver cette option ne supprime aucun fichier : ils redeviennent accessibles si elle est réactivée.</p>
+      <fieldset>
+        <legend>Sur l’accueil</legend>
+        <div class="field">
+          <label class="name" for="app-name">Nom</label>
+          <input id="app-name" type="text" required maxlength="40" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="name" for="app-description">Description</label>
+          <textarea id="app-description" rows="2" maxlength="120" aria-describedby="app-description-help"></textarea>
+          <p id="app-description-help" class="help">Une phrase courte, 120 caractères au plus.</p>
+        </div>
+        <div class="icon-field" id="app-icon-field">
+          <span id="app-icon-preview" class="tile" aria-hidden="true"></span>
+          <div>
+            <span class="name">Icône</span>
+            <div class="icon-actions">
+              <button id="app-icon-choose" class="nz-button nz-button-secondary" type="button" aria-describedby="app-icon-help"><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#upload"></use></svg>Choisir une image</button>
+              <button id="app-icon-remove" class="nz-button nz-button-ghost" type="button">Retirer</button>
+              <input id="app-icon" type="file" accept=".svg,.png,.webp,image/svg+xml,image/png,image/webp" aria-label="Fichier de l’icône" hidden>
+            </div>
+            <p id="app-icon-help" class="help">SVG, PNG ou WebP carré, 200 Ko au plus. Sans icône, l’initiale du nom s’affiche.</p>
+          </div>
+        </div>
+        <div class="color-field" role="radiogroup" aria-labelledby="app-color-label">
+          <span id="app-color-label" class="name">Couleur du cadre</span>
+          <div class="swatches">
+            <label data-color="peche"><input type="radio" name="color" value="peche" aria-label="Pêche"><span></span></label>
+            <label data-color="vert"><input type="radio" name="color" value="vert" aria-label="Vert"><span></span></label>
+            <label data-color="prune"><input type="radio" name="color" value="prune" aria-label="Prune"><span></span></label>
+            <label data-color="bleu"><input type="radio" name="color" value="bleu" aria-label="Bleu"><span></span></label>
+            <label data-color="gris"><input type="radio" name="color" value="gris" aria-label="Gris"><span></span></label>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset class="access">
+        <legend>Accès</legend>
+        <div class="field">
+          <label class="name" for="app-id">Identifiant</label>
+          <input id="app-id" type="text" required maxlength="40" pattern="[a-z][a-z0-9_\-]*" title="Une lettre minuscule, puis des minuscules, chiffres ou tirets" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="app-id-help">
+          <p id="app-id-help" class="help">Il nomme les fichiers dans Drive et ne peut pas être modifié.</p>
+        </div>
+        <div class="field">
+          <label class="name" for="app-origins">Origines autorisées</label>
+          <textarea id="app-origins" rows="2" required spellcheck="false" placeholder="https://pecule.example.org" aria-describedby="app-origins-help"></textarea>
+          <p id="app-origins-help" class="help">Une adresse par ligne, sans chemin. L’accueil ouvre la première.</p>
+        </div>
+        <label class="check"><input id="app-requires-drive" type="checkbox">Demander l’accès à Drive dès la connexion</label>
+        <label class="check"><input id="app-multiple" type="checkbox">Autoriser plusieurs fichiers JSON par utilisateur</label>
+      </fieldset>
       <p id="editor-error" class="form-error" role="alert" hidden></p>
-      <div class="actions">
-        <button class="button primary" type="submit">Enregistrer</button>
-        <button class="count-button" type="button" data-close>Annuler</button>
+      <div class="nz-dialog-actions">
+        <button class="nz-button nz-button-secondary" type="button" data-close>Annuler</button>
+        <button class="nz-button nz-button-primary" type="submit">Enregistrer</button>
       </div>
     </form>
   </dialog>
 
-  <dialog id="revocation" class="admin-dialog" aria-labelledby="revocation-title">
+  <dialog id="revocation" class="nz-dialog editor" aria-labelledby="revocation-title">
     <form id="revocation-form">
       <h2 id="revocation-title">Révoquer l’application</h2>
-      <p class="dialog-text">Ses connexions et synchronisations seront refusées immédiatement. Les fichiers Drive des utilisateurs sont conservés et vous pourrez la réautoriser.</p>
+      <p>Elle disparaît de l’accueil, et ses connexions et synchronisations sont refusées immédiatement. Les fichiers Drive des utilisateurs sont conservés et vous pourrez la réautoriser.</p>
       <p id="revocation-error" class="form-error" role="alert" hidden></p>
-      <div class="actions">
-        <button class="button danger" type="submit">Révoquer</button>
-        <button class="count-button" type="button" data-close>Annuler</button>
+      <div class="nz-dialog-actions">
+        <button class="nz-button nz-button-secondary" type="button" data-close>Annuler</button>
+        <button class="nz-button nz-button-danger" type="submit">Révoquer</button>
       </div>
     </form>
   </dialog>

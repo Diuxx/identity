@@ -1,0 +1,39 @@
+.apps-table { border-collapse: separate; border-spacing: 0; overflow: clip; min-width: 1040px; }
+.apps-table th, .apps-table td { padding: 14px 12px; vertical-align: middle; }
+.apps-table tbody th { font-weight: 400; }
+.cell-app { display: flex; align-items: center; gap: 12px; }
+.cell-app strong { display: block; font-size: 15px; }
+.cell-app small,.muted { color: var(--color-text-secondary); font-size: 13px; }
+.tile { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--radius-md); background: var(--tint); }
+.tile img { width: 28px; height: 28px; display: block; object-fit: contain; }
+.tile span { font-size: 20px; font-weight: 700; line-height: 1; color: #14241c; }
+.row-actions { display: flex; gap: 8px; justify-content: flex-start; }
+.editor { width: min(100% - 24px, 620px); padding: 28px; border-radius: var(--radius-xl); }
+.editor h2 { margin: 0 0 20px; font-size: 22px; letter-spacing: -.02em; }
+.editor fieldset { margin: 0; padding: 0; border: 0; }
+.editor legend { padding: 0; margin-bottom: 12px; font-size: 15px; font-weight: 650; }
+.editor fieldset + fieldset { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--color-border); }
+.editor .field { margin-bottom: 14px; }
+.editor .name { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 550; }
+.editor :is(input[type=text],textarea) { display: block; width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 14px; border: 1px solid transparent; border-radius: var(--radius-md); background: var(--color-background); color: var(--color-text); font: inherit; font-size: 15px; resize: vertical; }
+.editor :is(input, textarea):focus-visible { outline: 2px solid var(--color-focus); }
+.editor input:disabled { color: var(--color-text-secondary); }
+.editor .help { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--color-text-secondary); }
+.icon-field { display: flex; gap: 16px; align-items: center; }
+.icon-field .tile { width: 104px; height: 104px; border-radius: var(--radius-lg); }
+.icon-field .tile img { width: 60px; height: 60px; }
+.icon-field .tile span { font-size: 48px; }
+.icon-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.color-field { margin-top: 14px; }
+.swatches { display: flex; gap: 8px; }
+.swatches label { position: relative; display: block; width: 44px; height: 44px; }
+.swatches input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.swatches span { display: block; width: 36px; height: 36px; margin: 4px; border-radius: 50%; background: var(--tint); }
+.swatches input:checked + span { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.swatches input:focus-visible + span { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.editor .check { display: flex; gap: 10px; align-items: center; min-height: 36px; font-size: 15px; }
+.editor .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--color-accent); }
+.nz-page-header { padding-top: 24px; }
+.editor::backdrop { background: rgb(0 0 0 / 42%); }
+.editor .access { margin-top: 28px; padding-top: 0; border-top: 0; }
+.form-error { margin: 16px 0 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--color-error-surface); color: var(--color-error); font-size: 14px; overflow-wrap: anywhere; }

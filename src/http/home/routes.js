@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { googleStartUrl } from '../google-start.js';
+import { sendIcon } from '../icon.js';
 import { readPage } from '../layout/page.js';
 
 const assets = [
@@ -9,7 +11,21 @@ const assets = [
   content: readFileSync(new URL(asset.filename, import.meta.url))
 }));
 
-export function registerHomeRoutes(app, { repo, clientApps }) {
+function publicApplication(app) {
+  return {
+    id: app.id,
+    name: app.name,
+    description: app.description,
+    color: app.color,
+    url: app.origins[0],
+    // updatedAt change l'adresse à chaque modification, donc l'icône mise en cache.
+    iconUrl: app.hasIcon ? `/api/public/applications/${app.id}/icon?v=${app.updatedAt}` : null,
+    requiresDrive: app.requiresDrive,
+    multiple: app.multiple
+  };
+}
+
+export function registerHomeRoutes(app, { repo, clientAppRegistry, publicBaseUrl }) {
   const page = readPage(new URL('index.html', import.meta.url), { currentPath: '/' });
   app.get('/', (_request, reply) => reply
     .header('Cache-Control', 'no-store')
@@ -23,23 +39,21 @@ export function registerHomeRoutes(app, { repo, clientApps }) {
       .send(asset.content));
   }
 
+  app.get('/login', (_request, reply) => reply.redirect(googleStartUrl(publicBaseUrl, 'login', '/')));
+  app.get('/login/drive', (_request, reply) => reply.redirect(googleStartUrl(publicBaseUrl, 'drive', '/')));
+
   app.get('/api/public/status', async (_request, reply) => {
-    const stats = repo.statistics.overview();
-    return reply.header('Cache-Control', 'no-store').send({
-      status: 'ok',
-      checks: { api: 'ok', sqlite: 'ok' },
-      statistics: { ...stats, registeredApplications: clientApps.apps.size - 1 }
-    });
+    // Échoue si SQLite ne répond pas ; les compteurs sont réservés à /api/admin/status.
+    repo.statistics.overview();
+    return reply.header('Cache-Control', 'no-store').send({ status: 'ok', checks: { api: 'ok', sqlite: 'ok' } });
   });
 
-  app.get('/api/public/applications', async (_request, reply) => {
-    const applications = [...clientApps.apps.keys()]
-      .filter(id => id !== 'demo')
-      .map(id => ({
-        id,
-        requiresDrive: clientApps.driveRequiredApps.has(id),
-        multiple: clientApps.multipleApps.has(id)
-      }));
-    return reply.header('Cache-Control', 'no-store').send({ applications });
+  app.get('/api/public/applications', async (_request, reply) => reply
+    .header('Cache-Control', 'no-store')
+    .send({ applications: clientAppRegistry.listActive().map(publicApplication) }));
+
+  app.get('/api/public/applications/:appId/icon', async (request, reply) => {
+    const icon = clientAppRegistry.findIcon(request.params.appId);
+    return sendIcon(reply, icon?.revokedAt === null ? icon : undefined);
   });
 }

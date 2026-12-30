@@ -9,10 +9,14 @@ const assets = [
   { path: '/theme/lucide-license.txt', filename: 'lucide-license.txt', contentType: TEXT },
   { path: '/theme/icons-license.txt', filename: 'nicolabz/LICENSE', contentType: TEXT },
   { path: '/theme/icons.svg', filename: 'nicolabz/icons.svg', contentType: 'image/svg+xml' },
-  ...['theme', 'typography', 'components', 'tables', 'icons', 'decorations', 'layout']
+  ...['theme', 'fonts', 'typography', 'components', 'tables', 'icons', 'decorations', 'layout']
     .map(name => ({ path: `/theme/${name}.css`, filename: `nicolabz/${name}.css`, contentType: CSS })),
   ...['theme', 'components']
     .map(name => ({ path: `/theme/${name}.js`, filename: `nicolabz/${name}.js`, contentType: JAVASCRIPT })),
+  // fonts.css, servi sous /theme/, les désigne par ../fonts/.
+  ...['latin', 'latin-ext'].map(subset => `hanken-grotesk-${subset}-wght-normal.woff2`)
+    .map(name => ({ path: `/fonts/${name}`, filename: `nicolabz/fonts/${name}`, contentType: 'font/woff2' })),
+  { path: '/fonts/license.txt', filename: 'nicolabz/fonts/LICENSE', contentType: TEXT },
   { path: '/layout/base.css', filename: '../layout/base.css', contentType: CSS },
   { path: '/layout/header.js', filename: '../layout/header.js', contentType: JAVASCRIPT }
 ].map(asset => ({

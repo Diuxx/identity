@@ -6,12 +6,20 @@ const ui = {
   editor: element('editor'), editorForm: element('editor-form'), editorTitle: element('editor-title'),
   editorError: element('editor-error'), id: element('app-id'), origins: element('app-origins'),
   requiresDrive: element('app-requires-drive'), multiple: element('app-multiple'),
+  name: element('app-name'), description: element('app-description'),
+  iconField: element('app-icon-field'), iconPreview: element('app-icon-preview'), iconFile: element('app-icon'),
+  iconChoose: element('app-icon-choose'), iconRemove: element('app-icon-remove'),
+  colors: [...document.querySelectorAll('[name="color"]')],
   revocation: element('revocation'), revocationForm: element('revocation-form'),
   revocationTitle: element('revocation-title'), revocationError: element('revocation-error')
 };
 const API_URL = '/api/admin/applications';
 // Application visée par la fenêtre ouverte ; null pour un ajout.
 let selectedApp = null;
+const ICON_MAX_BYTES = 200 * 1024;
+const DEFAULT_COLOR = 'gris';
+// Image affichée dans l'aperçu, et fichier à envoyer : undefined pour ne rien changer, null pour la retirer.
+let icon = { url: null, change: undefined };
 
 function show({ message, login = false, refresh = false, applications = false }) {
   ui.message.textContent = message;
@@ -38,44 +46,81 @@ function cellWith(...children) {
   return cell;
 }
 
-function chip(text, style) {
+function badge(text, style) {
   const label = document.createElement('span');
-  label.className = `chip ${style}`;
+  label.className = `nz-badge ${style}`;
   label.textContent = text;
   return label;
 }
 
+const iconUrl = app => app.hasIcon ? `${API_URL}/${encodeURIComponent(app.id)}/icon?v=${app.updatedAt}` : null;
+
+function showIcon(tile, url, name) {
+  const content = document.createElement(url ? 'img' : 'span');
+  if (url) {
+    content.src = url;
+    content.alt = '';
+  } else {
+    content.textContent = name.trim().charAt(0).toLocaleUpperCase('fr');
+  }
+  tile.replaceChildren(content);
+}
+
+function applicationHeading(app) {
+  const tile = document.createElement('span');
+  tile.className = 'tile';
+  tile.setAttribute('aria-hidden', 'true');
+  showIcon(tile, iconUrl(app), app.name);
+  const name = document.createElement('strong');
+  name.textContent = app.name;
+  const id = document.createElement('small');
+  id.textContent = app.id;
+  const text = document.createElement('span');
+  text.append(name, id);
+  const layout = document.createElement('div');
+  layout.className = 'cell-app';
+  layout.dataset.color = app.color;
+  layout.append(tile, text);
+  const heading = document.createElement('th');
+  heading.scope = 'row';
+  heading.append(layout);
+  return heading;
+}
+
 function originLine(origin) {
   const line = document.createElement('div');
-  line.textContent = origin;
+  line.textContent = new URL(origin).host;
   return line;
 }
 
-function actionButton(text, app, onClick) {
+function actionButton(text, style, app, onClick) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'count-button';
+  button.className = `nz-button ${style}`;
   button.textContent = text;
-  button.setAttribute('aria-label', `${text} ${app.id}`);
+  button.setAttribute('aria-label', `${text} ${app.name}`);
   button.addEventListener('click', () => onClick(app, button));
   return button;
 }
 
 function applicationRow(app) {
   const revoked = app.revokedAt !== null;
-  const actions = cellWith(
-    actionButton('Modifier', app, openEditor),
-    revoked ? actionButton('Réautoriser', app, reauthorize) : actionButton('Révoquer', app, openRevocation)
-  );
+  const actions = document.createElement('div');
   actions.className = 'row-actions';
+  actions.append(
+    actionButton('Modifier', 'nz-button-secondary', app, openEditor),
+    revoked ? actionButton('Réautoriser', 'nz-button-ghost', app, reauthorize)
+      : actionButton('Révoquer', 'nz-button-ghost', app, openRevocation)
+  );
   const row = document.createElement('tr');
   row.append(
-    cellWith(app.id),
+    applicationHeading(app),
+    cellWith(app.description || badge('Description manquante', 'nz-badge-warning')),
     cellWith(...app.origins.map(originLine)),
     cellWith(app.requiresDrive ? 'Requis' : 'Facultatif'),
     cellWith(app.multiple ? 'Multi-fichiers' : 'Fichier unique'),
-    cellWith(revoked ? chip('Révoquée', 'inactive') : chip('Autorisée', 'enabled')),
-    actions
+    cellWith(revoked ? badge('Révoquée', 'nz-badge-error') : badge('Autorisée', 'nz-badge-success')),
+    cellWith(actions)
   );
   return row;
 }
@@ -93,9 +138,9 @@ async function loadApplications() {
     const active = result.applications.filter(app => app.revokedAt === null).length;
     show({
       message: result.applications.length
-        ? `${active} application${active > 1 ? 's' : ''} autorisée${active > 1 ? 's' : ''}. Les changements s’appliquent immédiatement.`
+        ? `${active} application${active > 1 ? 's' : ''} autorisée${active > 1 ? 's' : ''}. Elles apparaissent sur l’accueil dès leur ajout.`
         : 'Aucune application déclarée pour le moment.',
-      refresh: true, applications: true
+      applications: true
     });
   } catch {
     showLoadError();
@@ -115,25 +160,70 @@ async function send(method, url, body) {
 
 const updateApplication = (app, changes) => send('PATCH', `${API_URL}/${encodeURIComponent(app.id)}`, changes);
 
+const selectedColor = () => ui.colors.find(input => input.checked)?.value ?? DEFAULT_COLOR;
+
+function refreshPreview() {
+  ui.iconField.dataset.color = selectedColor();
+  ui.iconRemove.hidden = !icon.url;
+  showIcon(ui.iconPreview, icon.url, ui.name.value);
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener('load', () => resolve(reader.result));
+    reader.addEventListener('error', () => reject(new Error('Lecture de l’image impossible.')));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function chooseIcon() {
+  const [file] = ui.iconFile.files;
+  // Vidé pour pouvoir choisir à nouveau le même fichier.
+  ui.iconFile.value = '';
+  if (!file) return;
+  ui.editorError.hidden = true;
+  try {
+    if (file.size > ICON_MAX_BYTES) throw new Error('L’icône dépasse 200 Ko.');
+    const url = await readAsDataUrl(file);
+    icon = { url, change: url.slice(url.indexOf(',') + 1) };
+    refreshPreview();
+  } catch (error) {
+    ui.editorError.textContent = error.message;
+    ui.editorError.hidden = false;
+  }
+}
+
+function removeIcon() {
+  icon = { url: null, change: null };
+  refreshPreview();
+  ui.iconChoose.focus();
+}
+
 function openEditor(app = null) {
   selectedApp = app;
+  icon = { url: app && iconUrl(app), change: undefined };
   ui.editorForm.reset();
   ui.editorError.hidden = true;
-  ui.editorTitle.textContent = app ? `Modifier ${app.id}` : 'Ajouter une application';
+  ui.editorTitle.textContent = app ? `Modifier ${app.name}` : 'Ajouter une application';
   ui.id.disabled = Boolean(app);
   if (app) {
     ui.id.value = app.id;
+    ui.name.value = app.name;
+    ui.description.value = app.description;
     ui.origins.value = app.origins.join('\n');
     ui.requiresDrive.checked = app.requiresDrive;
     ui.multiple.checked = app.multiple;
   }
+  for (const input of ui.colors) input.checked = input.value === (app?.color ?? DEFAULT_COLOR);
+  refreshPreview();
   ui.editor.showModal();
 }
 
 function openRevocation(app) {
   selectedApp = app;
   ui.revocationError.hidden = true;
-  ui.revocationTitle.textContent = `Révoquer ${app.id}`;
+  ui.revocationTitle.textContent = `Révoquer ${app.name}`;
   ui.revocation.showModal();
 }
 
@@ -155,6 +245,8 @@ function readOrigins() {
 
 function saveApplication() {
   const settings = {
+    name: ui.name.value.trim(), description: ui.description.value.trim(), color: selectedColor(),
+    ...(icon.change === undefined ? {} : { icon: icon.change }),
     origins: readOrigins(), requiresDrive: ui.requiresDrive.checked, multiple: ui.multiple.checked
   };
   return selectedApp
@@ -185,6 +277,11 @@ function submitDialog(dialog, form, errorMessage, action) {
 submitDialog(ui.editor, ui.editorForm, ui.editorError, saveApplication);
 submitDialog(ui.revocation, ui.revocationForm, ui.revocationError,
   () => updateApplication(selectedApp, { revoked: true }));
+ui.name.addEventListener('input', refreshPreview);
+for (const input of ui.colors) input.addEventListener('change', refreshPreview);
+ui.iconChoose.addEventListener('click', () => ui.iconFile.click());
+ui.iconFile.addEventListener('change', chooseIcon);
+ui.iconRemove.addEventListener('click', removeIcon);
 ui.add.addEventListener('click', () => openEditor());
 ui.refresh.addEventListener('click', loadApplications);
 

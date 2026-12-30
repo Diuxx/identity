@@ -1,19 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHomeRoutes } from '../src/http/home/routes.js';
+import { registerServiceRoutes } from '../src/http/service/routes.js';
 import { createRepositories } from '../src/db/repositories.js';
 
-function registerRoutes(overrides = {}) {
+const APPS = [
+  { id: 'pecule', name: 'Pécule', description: 'Votre budget.', color: 'peche', hasIcon: true, updatedAt: 12, revokedAt: null,
+    origins: ['https://pecule.example.org', 'https://www.pecule.example.org'], requiresDrive: true, multiple: true },
+  { id: 'batch', name: 'Batch', description: '', color: 'gris', hasIcon: false, updatedAt: 12, revokedAt: null,
+    origins: ['https://batch.example.org'], requiresDrive: false, multiple: false }
+];
+
+function registerRoutes() {
   const routes = new Map();
-  const app = { get(path, handler) { routes.set(path, handler); } };
+  const app = { get(path, ...args) { routes.set(path, args.at(-1)); } };
   const repo = { statistics: { overview: () => ({ totalUsers: 12, activeUsers: 3, connectedDrives: 4 }) } };
-  const clientApps = {
-    apps: new Map([['pecule', new Set(['https://pecule.example.org'])],
-      ['batch', new Set(['https://batch.example.org'])], ['demo', new Set(['https://auth.example.org'])]]),
-    driveRequiredApps: new Set(['pecule']),
-    multipleApps: new Set(['pecule'])
-  };
-  registerHomeRoutes(app, { repo: overrides.repo ?? repo, clientApps });
+  registerHomeRoutes(app, { repo, clientAppRegistry: { listActive: () => APPS }, publicBaseUrl: 'https://auth.example.org' });
+  registerServiceRoutes(app, {
+    repo, clientApps: { apps: new Map([['pecule'], ['batch'], ['demo']]) }, requireAdminPage() {}, requireAdminRead() {}
+  });
   return routes;
 }
 
@@ -37,10 +42,11 @@ test('La page accueil est servie par Node et présente le service sans script in
   assert.match(html, /data-theme-toggle/);
   assert.match(html, /\/theme\/theme\.css/);
   assert.match(html, /\/theme\/theme\.js/);
-  assert.match(html, /UTILISATEURS UNIQUES/i);
-  assert.match(html, /Applications autorisées/);
-  assert.match(html, /id="applications-list"/);
-  assert.match(html, /href="\/demo"/);
+  assert.match(html, /Google Drive/);
+  assert.match(html, /id="apps"/);
+  assert.match(html, /href="\/login" data-signed-out hidden/);
+  assert.match(html, /href="\/confidentialite"/);
+  assert.doesNotMatch(html, /UTILISATEURS UNIQUES/i);
   assert.match(html, /src="\/home\/home\.js"/);
   assert.match(html, /href="\/home\/home\.css"/);
   assert.doesNotMatch(html, /<script(?![^>]*src=)[^>]*>/);
@@ -53,13 +59,13 @@ test('La page accueil est servie par Node et présente le service sans script in
 });
 
 test('La liste des interfaces présente les routes fonctionnelles et leurs méthodes', () => {
-  const html = registerRoutes().get('/')({}, reply()).body.toString('utf8');
+  const html = registerRoutes().get('/admin/service')({}, reply()).body.toString('utf8');
   const endpoints = [...html.matchAll(/<div class="endpoint-row"><span class="method(?: write)?">(\w+)<\/span><code>([^<]+)<\/code>/g)]
     .map(([, method, path]) => `${method} ${path}`);
   assert.deepEqual(endpoints, [
     'GET /health', 'GET /api/public/status', 'GET /api/public/applications',
-    'GET /api/session', 'POST /api/logout', 'POST /api/drive/disconnect',
-    'GET /auth/google/start', 'GET /auth/google/callback',
+    'GET /api/public/applications/:appId/icon', 'GET /api/session', 'POST /api/logout', 'POST /api/drive/disconnect',
+    'GET /login', 'GET /login/drive', 'GET /auth/google/start', 'GET /auth/google/callback',
     'GET /auth/drive/start', 'GET /auth/drive/callback',
     'GET /api/sync/:appId', 'PUT /api/sync/:appId',
     'GET /api/sync/:appId/files', 'GET /api/sync/:appId/files/:name',
@@ -68,32 +74,41 @@ test('La liste des interfaces présente les routes fonctionnelles et leurs méth
     'GET /demo', 'GET /demo/login', 'GET /demo/drive',
     'POST /api/demo/text-file', 'GET /api/home/access', 'POST /api/home/applications/:appId/file-count',
     'GET /api/export/:appId',
-    'GET /admin', 'GET /admin/login', 'GET /api/admin/users'
+    'GET /admin', 'GET /admin/login', 'GET /api/admin/status', 'GET /api/admin/users'
   ]);
   assert.match(html, /multiple: true/);
 });
 
-test('Les applications publiques exposent uniquement leur identifiant et leurs options', async () => {
-  const routes = registerRoutes();
-  const response = await routes.get('/api/public/applications')({}, reply());
+test('Les applications publiques exposent leur présentation et leur première origine', async () => {
+  const response = await registerRoutes().get('/api/public/applications')({}, reply());
   assert.equal(response.headers['cache-control'], 'no-store');
   assert.deepEqual(response.body, { applications: [
-    { id: 'pecule', requiresDrive: true, multiple: true },
-    { id: 'batch', requiresDrive: false, multiple: false }
+    { id: 'pecule', name: 'Pécule', description: 'Votre budget.', color: 'peche', url: 'https://pecule.example.org',
+      iconUrl: '/api/public/applications/pecule/icon?v=12', requiresDrive: true, multiple: true },
+    { id: 'batch', name: 'Batch', description: '', color: 'gris', url: 'https://batch.example.org',
+      iconUrl: null, requiresDrive: false, multiple: false }
   ] });
-  assert.doesNotMatch(JSON.stringify(response.body), /example\.org|demo|email|token/);
 });
 
-test('Le statut public ne contient que les compteurs agrégés et une santé locale', async () => {
+test('Les compteurs agrégés sont absents du statut public et réservés au statut admin', async () => {
   const routes = registerRoutes();
-  const response = await routes.get('/api/public/status')({}, reply());
-  assert.equal(response.headers['cache-control'], 'no-store');
-  assert.deepEqual(response.body, {
-    status: 'ok',
-    checks: { api: 'ok', sqlite: 'ok' },
-    statistics: { totalUsers: 12, activeUsers: 3, connectedDrives: 4, registeredApplications: 2 }
-  });
-  assert.doesNotMatch(JSON.stringify(response.body), /email|googleSub|picture|refresh_token/i);
+  const health = { status: 'ok', checks: { api: 'ok', sqlite: 'ok' } };
+  const publicStatus = await routes.get('/api/public/status')({}, reply());
+  assert.equal(publicStatus.headers['cache-control'], 'no-store');
+  assert.deepEqual(publicStatus.body, health);
+  const adminStatus = await routes.get('/api/admin/status')({}, reply());
+  assert.equal(adminStatus.headers['cache-control'], 'no-store');
+  assert.deepEqual(adminStatus.body, { ...health,
+    statistics: { totalUsers: 12, activeUsers: 3, connectedDrives: 4, registeredApplications: 2 } });
+});
+
+test('La connexion et la réautorisation de Drive reviennent sur l’accueil', () => {
+  const routes = registerRoutes();
+  for (const [route, start] of [['/login', '/auth/google/start'], ['/login/drive', '/auth/drive/start']]) {
+    const url = new URL(routes.get(route)({}, { redirect: location => location }));
+    assert.equal(url.origin + url.pathname, `https://auth.example.org${start}`);
+    assert.equal(url.searchParams.get('return_to'), 'https://auth.example.org/');
+  }
 });
 
 test('Le compteur SQLite compte les utilisateurs uniques et les sessions non expirées', () => {

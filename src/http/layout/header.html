@@ -6,19 +6,20 @@
       </a>
       <nav class="nz-top-nav" aria-label="Navigation principale">
         <a class="nz-nav-link" href="/"><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#house"></use></svg>Accueil</a>
-        <a class="nz-nav-link" href="/demo"><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#flask-conical"></use></svg>Démo</a>
+        <a class="nz-nav-link" href="/admin/service" data-admin hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#activity"></use></svg>Service</a>
         <a class="nz-nav-link" href="/admin" data-admin hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#users-round"></use></svg>Comptes</a>
         <a class="nz-nav-link" href="/admin/applications" data-admin hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#boxes"></use></svg>Applications</a>
         <a class="nz-nav-link" href="/admin/access" data-admin hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#key-round"></use></svg>Accès</a>
       </nav>
       <div class="nz-header-actions">
+        <span class="nz-status-indicator" data-session-status hidden><span class="nz-status-dot" aria-hidden="true"></span><span data-session-status-label></span></span>
         <button class="nz-button nz-button-secondary nz-theme-toggle" type="button" data-theme-toggle data-theme-light-label="Mode clair" data-theme-dark-label="Mode sombre" aria-label="Mode sombre">
           <span data-theme-moon><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#moon"></use></svg></span>
           <span data-theme-sun hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#sun"></use></svg></span>
-          <span data-theme-label>Mode sombre</span>
         </button>
         <details id="profile-menu" class="nz-dropdown nz-profile-menu">
           <summary class="nz-profile-trigger" aria-label="Menu utilisateur">
+            <img data-profile-photo alt="" referrerpolicy="no-referrer" hidden>
             <span data-profile-initial hidden></span>
             <span data-profile-icon><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#user"></use></svg></span>
           </summary>
@@ -26,10 +27,15 @@
             <div class="nz-profile-heading">
               <strong data-profile-name>Vérification de la session…</strong>
               <small data-profile-email></small>
+              <small data-profile-drive hidden></small>
             </div>
             <hr>
             <a data-login href="" hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#user"></use></svg>Connexion Google</a>
-            <button type="button" data-logout hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#user"></use></svg>Se déconnecter</button>
+            <a data-drive-login href="/login/drive" hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#cloud"></use></svg>Réautoriser Drive</a>
+            <a data-demo href="/demo" hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#flask-conical"></use></svg>Démo</a>
+            <a href="/confidentialite"><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#shield-check"></use></svg>Confidentialité</a>
+            <hr data-logout-separator hidden>
+            <button type="button" data-logout hidden><svg class="nz-icon" aria-hidden="true"><use href="/theme/icons.svg#log-out"></use></svg>Se déconnecter</button>
           </div>
         </details>
       </div>

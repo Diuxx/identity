@@ -8,6 +8,8 @@ import { registerAdminRoutes } from './admin/routes.js';
 import { registerDemoRoutes } from './demo/routes.js';
 import { registerExportRoutes } from './export/routes.js';
 import { registerHomeRoutes } from './home/routes.js';
+import { registerPrivacyRoutes } from './privacy/routes.js';
+import { registerServiceRoutes } from './service/routes.js';
 import { registerThemeRoutes } from './theme/routes.js';
 import { registerDemoTextRoutes } from './demo/text-routes.js';
 import { cookieSettings, setSessionCookie, clearSessionCookie, setFlowCookie, clearFlowCookie } from './cookies.js';
@@ -27,7 +29,11 @@ export async function createApp({ config, repo, auth, google, sync, drive, datab
     methods: ['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type']
   });
-  await app.register(helmet, { referrerPolicy: { policy: 'no-referrer' } });
+  await app.register(helmet, {
+    referrerPolicy: { policy: 'no-referrer' },
+    // Photo de profil Google affichée dans le header.
+    contentSecurityPolicy: { directives: { imgSrc: ["'self'", 'data:', 'https://*.googleusercontent.com'] } }
+  });
 
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {
@@ -68,6 +74,22 @@ export async function createApp({ config, repo, auth, google, sync, drive, datab
 
   function isAdmin(user) {
     return Boolean(user && config.adminEmails.has(user.email.toLowerCase()));
+  }
+
+  function requireAdmin(request) {
+    const user = requireUser(request);
+    requireCondition(isAdmin(user), 403, 'ADMIN_REQUIRED', 'Ce compte n’est pas administrateur.');
+    return user;
+  }
+
+  function requireAdminRead(request) {
+    requireServiceOrigin(request);
+    return requireAdmin(request);
+  }
+
+  // Pages réservées : les autres visiteurs reviennent à l'accueil, où ils peuvent se connecter.
+  async function requireAdminPage(request, reply) {
+    if (!isAdmin(currentUser(request))) return reply.header('Cache-Control', 'no-store').redirect('/');
   }
 
   function requireTrustedOrigin(request) {
@@ -113,11 +135,13 @@ export async function createApp({ config, repo, auth, google, sync, drive, datab
   }
 
   registerThemeRoutes(app);
-  registerHomeRoutes(app, { repo, clientApps: config.clientApps });
-  registerDemoRoutes(app, config.publicBaseUrl);
-  registerDemoTextRoutes(app, { config, drive, requireUser });
+  registerHomeRoutes(app, { repo, clientAppRegistry, publicBaseUrl: config.publicBaseUrl });
+  registerPrivacyRoutes(app);
   if (config.adminEmails.size) {
-    registerAdminRoutes(app, { config, repo, clientAppRegistry, exportTokens, requireUser, isAdmin, requireServiceOrigin });
+    registerAdminRoutes(app, { config, repo, clientAppRegistry, exportTokens, requireAdmin, requireAdminRead });
+    registerServiceRoutes(app, { repo, clientApps: config.clientApps, requireAdminPage, requireAdminRead });
+    registerDemoRoutes(app, { publicBaseUrl: config.publicBaseUrl, requireAdminPage });
+    registerDemoTextRoutes(app, { config, drive, requireAdmin });
     registerExportRoutes(app, { config, repo, sync, exportTokens, isAllowed, isAdmin });
   }
 
@@ -134,7 +158,8 @@ export async function createApp({ config, repo, auth, google, sync, drive, datab
     const user = currentUser(request);
     return { authenticated: Boolean(user), user: user ? {
       id: user.id, email: user.email, name: user.name, picture: user.picture
-    } : null, driveConnected: Boolean(user && repo.drive.getEncryptedToken(user.id)) };
+    } : null, driveConnected: Boolean(user && repo.drive.getEncryptedToken(user.id)),
+    driveReconnectRequired: Boolean(user && repo.drive.isReconnectRequired(user.id)) };
   });
 
   // Indique seulement aux pages du service s'il faut afficher le menu d'administration.

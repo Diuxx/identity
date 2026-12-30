@@ -9,8 +9,9 @@ service for authorized web applications.
 - Optional Drive authorization per application.
 - Versioned single- and multi-file JSON synchronization in each user's Drive.
 - Read-only data export for scheduled programs, with revocable tokens.
-- A service dashboard and an interactive demo.
-- Admin pages to authorize or revoke applications and list signed-in accounts.
+- A public home page that presents the authorized applications, and a privacy page.
+- Admin pages to authorize, present, or revoke applications, list signed-in
+  accounts, and check the service, with an interactive demo.
 
 ## Quick Start
 

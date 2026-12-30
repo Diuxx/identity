@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadConfig } from '../src/config.js';
+import { createClientAppRegistry } from '../src/lib/client-app-registry.js';
+import { openDatabase } from '../src/db/database.js';
+import { createRepositories } from '../src/db/repositories.js';
 import { createApp } from '../src/http/app.js';
 
 function fixture({ user = null, drive = {}, authOverrides = {}, google = {}, onDisconnect = () => {} } = {}) {
@@ -10,6 +13,7 @@ function fixture({ user = null, drive = {}, authOverrides = {}, google = {}, onD
     GOOGLE_CLIENT_ID: 'id.apps.googleusercontent.com',
     GOOGLE_CLIENT_SECRET: 'test-secret',
     TOKEN_ENCRYPTION_KEY_BASE64: Buffer.alloc(32, 7).toString('base64'),
+    ADMIN_EMAILS: 'admin@example.org',
     CLIENT_APPS_JSON: '[{"id":"todo","origins":["https://todo.nicolabz.dev","https://todo-alt.nicolabz.dev"]}]'
   });
   const encryptedRefreshToken = config.cipher.encrypt('test-refresh-token');
@@ -17,9 +21,11 @@ function fixture({ user = null, drive = {}, authOverrides = {}, google = {}, onD
     sessions: { find: token => token === 'demo-session' ? user : null, remove: () => {} },
     drive: {
       getEncryptedToken: () => user ? encryptedRefreshToken : null,
+      isReconnectRequired: () => false,
       disconnect: onDisconnect
     },
-    statistics: { overview: () => ({ totalUsers: 6, activeUsers: 2, connectedDrives: 3 }) }
+    statistics: { overview: () => ({ totalUsers: 6, activeUsers: 2, connectedDrives: 3 }) },
+    clientApps: createRepositories(openDatabase(':memory:', { importedClientApps: config.importedClientApps })).clientApps
   };
   const auth = {
     start: (_type, appId, returnTo) => {
@@ -30,16 +36,18 @@ function fixture({ user = null, drive = {}, authOverrides = {}, google = {}, onD
     ...authOverrides
   };
   return createApp({
-    config, repo, auth, google, sync: {}, drive,
+    config, repo, auth, google, sync: {}, drive, clientAppRegistry: createClientAppRegistry({ config, repo }),
     database: { prepare: () => ({ get: () => ({ 1: 1 }) }) }
   });
 }
 
+const admin = { id: 42, googleSub: 'sub-42', name: 'Test', email: 'admin@example.org' };
+
 test('HTTP /demo : HTML, JS, CSS, session anonyme et début OAuth', async t => {
-  const app = await fixture();
+  const app = await fixture({ user: admin });
   t.after(() => app.close());
 
-  const page = await app.inject({ method: 'GET', url: '/demo' });
+  const page = await app.inject({ method: 'GET', url: '/demo', cookies: { '__Host-nicolabz_sid': 'demo-session' } });
   assert.equal(page.statusCode, 200);
   assert.match(page.headers['content-type'], /^text\/html/);
   assert.match(page.body, /Continuer avec Google/);
@@ -62,7 +70,7 @@ test('HTTP /demo : HTML, JS, CSS, session anonyme et début OAuth', async t => {
   }
 
   const session = await app.inject({ method: 'GET', url: '/api/session' });
-  assert.deepEqual(session.json(), { authenticated: false, user: null, driveConnected: false });
+  assert.deepEqual(session.json(), { authenticated: false, user: null, driveConnected: false, driveReconnectRequired: false });
 
   // Un utilisateur peut accéder à la page via une IP/port local : la
   // connexion est toujours initiée sur l'origine publique canonique.
@@ -103,7 +111,7 @@ test('HTTP /demo : déconnexion avec origine autorisée', async t => {
 test('HTTP /demo : création TXT authentifiée, origine unique et validation JSON', async t => {
   const writes = [];
   const app = await fixture({
-    user: { id: 42, googleSub: 'sub-42', name: 'Test', email: 'test@example.org' },
+    user: admin,
     drive: {
       createTextFile: async (userId, filename, content) => {
         writes.push({ userId, filename, content });
@@ -167,7 +175,7 @@ test('Refus du consentement Google ne crée pas de session et préserve la sessi
   });
   assert.deepEqual(session.json(), {
     authenticated: true, user: { id: 42, email: 'test@example.org', name: 'Test' },
-    driveConnected: true
+    driveConnected: true, driveReconnectRequired: false
   });
 });
 
@@ -198,7 +206,7 @@ test('HTTP / : accueil et statut public provenant de SQLite', async t => {
   const page = await app.inject({ method: 'GET', url: '/' });
   assert.equal(page.statusCode, 200);
   assert.match(page.headers['content-type'], /^text\/html/);
-  assert.match(page.body, /UTILISATEURS UNIQUES/i);
+  assert.match(page.body, /Plusieurs applications/);
   assert.match(page.headers['content-security-policy'], /script-src 'self'/);
 
   for (const route of ['/home/home.css', '/home/home.js']) {
@@ -208,8 +216,7 @@ test('HTTP / : accueil et statut public provenant de SQLite', async t => {
   const status = await app.inject({ method: 'GET', url: '/api/public/status' });
   assert.equal(status.statusCode, 200);
   assert.deepEqual(status.json(), {
-    status: 'ok', checks: { api: 'ok', sqlite: 'ok' },
-    statistics: { totalUsers: 6, activeUsers: 2, connectedDrives: 3, registeredApplications: 1 }
+    status: 'ok', checks: { api: 'ok', sqlite: 'ok' }
   });
   assert.equal(status.headers['cache-control'], 'no-store');
 
@@ -217,6 +224,9 @@ test('HTTP / : accueil et statut public provenant de SQLite', async t => {
   assert.equal(applications.statusCode, 200);
   assert.equal(applications.headers['cache-control'], 'no-store');
   assert.deepEqual(applications.json(), {
-    applications: [{ id: 'todo', requiresDrive: false, multiple: false }]
+    applications: [{
+      id: 'todo', name: 'Todo', description: '', color: 'gris', iconUrl: null,
+      url: 'https://todo.nicolabz.dev', requiresDrive: false, multiple: false
+    }]
   });
 });

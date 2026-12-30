@@ -83,8 +83,8 @@ test('La démo charge seulement des scripts et styles externes (CSP)', () => {
 test('Le démarrage demo utilise toujours l’URL publique, même depuis une IP locale', async () => {
   const { registerDemoRoutes } = await import('../src/http/demo/routes.js');
   const routes = new Map();
-  const fakeApp = { get: (route, handler) => routes.set(route, handler) };
-  registerDemoRoutes(fakeApp, 'https://auth.nicolabz.dev');
+  const fakeApp = { get: (route, ...args) => routes.set(route, args.at(-1)) };
+  registerDemoRoutes(fakeApp, { publicBaseUrl: 'https://auth.nicolabz.dev', requireAdminPage() {} });
 
   const reply = {
     location: null,

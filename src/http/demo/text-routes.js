@@ -19,7 +19,7 @@ function validateTextFile(body) {
  * Endpoint réservé à la page interne et à son origine exacte : les autres
  * applications n'ont aucune raison de créer des fichiers Drive visibles.
  */
-export function registerDemoTextRoutes(app, { config, drive, requireUser }) {
+export function registerDemoTextRoutes(app, { config, drive, requireAdmin }) {
   app.post('/api/demo/text-file', {
     bodyLimit: 32 * 1024,
     schema: {
@@ -36,7 +36,7 @@ export function registerDemoTextRoutes(app, { config, drive, requireUser }) {
   }, async (request, reply) => {
     requireCondition(request.headers.origin === config.publicBaseUrl, 403,
       'ORIGIN_FORBIDDEN', 'La création du fichier est réservée à la page de démonstration.');
-    const user = requireUser(request);
+    const user = requireAdmin(request);
     const { filename, content } = validateTextFile(request.body);
     if (!drive?.createTextFile) throw new AppError(503, 'DRIVE_UNAVAILABLE', 'Service Drive indisponible.');
     const created = await drive.createTextFile(user.id, filename, content);

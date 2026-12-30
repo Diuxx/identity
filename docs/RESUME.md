@@ -20,9 +20,11 @@ per-application Google Drive authorization and explicit JSON synchronization.
 - `src/sync/` exposes explicit versioned sync with conflict detection; login
   does not synchronize data.
 - `src/http/` provides Fastify routes, CORS/origin enforcement, cookies, the
-  status page, the internal `/demo`, and the optional `/admin`
-  account list, `/admin/applications` manager, and `/admin/access` export tokens,
-  restricted to `ADMIN_EMAILS`.
+  public home page, `/confidentialite` privacy page, and the optional admin pages
+  restricted to `ADMIN_EMAILS`: `/admin` account list, `/admin/applications`
+  manager, `/admin/access` export tokens, `/admin/service` dashboard, and `/demo`.
+- `src/lib/app-presentation.js` validates the icon and lists the colors of the
+  application cards shown on the home page.
 - `src/http/layout/` holds the header and head shared by every page;
   `src/http/theme/nicolabz/` is an unmodified copy of the Nicolabz design system,
   updated with `npm run sync:design-system`.
