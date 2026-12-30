@@ -89,14 +89,28 @@ standalone Podman, use `podman ps` and
 `podman logs --tail 100 nicolabz-identity`. A successful health response checks
 the API and SQLite only; test `/demo` with an admin Google account separately.
 
-Back up SQLite and the encryption key securely before updating. For a live
-SQLite database, use SQLite's online backup rather than copying only the
-database file while WAL is active. For example, with the `sqlite3` CLI:
+Back up SQLite and the encryption key securely before updating. The backup
+script takes the target directory as its only argument:
 
 ```sh
-mkdir -p "$HOME/backups"
-sqlite3 /var/volumes/nicolabz-identity/identity.sqlite \
-  ".backup '$HOME/backups/nicolabz-identity-$(date +%F-%H%M%S).sqlite'"
+./ops/backup-service.sh "$HOME/backups"
+```
+
+It writes `nicolabz-identity-YYYY-MM-DD-HHMMSS.sqlite` after an integrity
+check, without stopping the service. It uses SQLite's online backup from the
+deployed application image, so `sqlite3` is not needed on the host. It also
+works while the service is stopped, and never deletes older backups.
+
+To restore a backup, stop the service and replace the database. Move the `-wal`
+and `-shm` files away too: they belong to the replaced database.
+
+```sh
+systemctl --user stop nicolabz-identity.service
+mkdir -p "$HOME/identity-before-restore"
+mv /var/volumes/nicolabz-identity/identity.sqlite* "$HOME/identity-before-restore/"
+cp "$HOME/backups/nicolabz-identity-YYYY-MM-DD-HHMMSS.sqlite" \
+  /var/volumes/nicolabz-identity/identity.sqlite
+systemctl --user start nicolabz-identity.service
 ```
 
 Back up the encryption key separately and do not print or publish the
