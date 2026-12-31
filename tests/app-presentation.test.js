@@ -125,6 +125,14 @@ test('La page confidentialité est publique et sans script inline', async t => {
   assert.doesNotMatch(page.body, /<script(?![^>]*src=)[^>]*>/);
 });
 
+test('Les conditions d’utilisation sont publiques et sans script inline', async t => {
+  const { request } = await fixture(t);
+  const page = await request('GET', '/conditions', { session: null });
+  assert.equal(page.statusCode, 200);
+  assert.match(page.body, /<h1>Conditions d’utilisation<\/h1>/);
+  assert.doesNotMatch(page.body, /<script(?![^>]*src=)[^>]*>/);
+});
+
 test('Un jeton Drive refusé par Google est signalé jusqu’à la prochaine autorisation', async t => {
   const { config, repo, users, request } = await fixture(t);
   const save = () => repo.drive.saveEncryptedToken(users.admin.id, config.cipher.encrypt('refresh'));

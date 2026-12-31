@@ -149,10 +149,11 @@ expose the other origins, credentials, or file names. `requiresDrive: false` mea
 Drive is optional at login, not forbidden. Protect the service at the reverse proxy
 if this information should not be public.
 
-The privacy page at `/confidentialite` is linked from every page, as Google requires
-to publish the OAuth application. Its date, publisher, hosting, and contact
-address are in `src/http/privacy/index.html`; update them when they change. Its text states the default 14-day session; update it
-if `SESSION_DAYS` changes.
+The privacy page at `/confidentialite` and the terms of service at `/conditions` are
+linked from every page, as Google requires to publish the OAuth application. Their
+date, publisher, and contact address are in `src/http/privacy/`; update them when they
+change. The privacy page states the default 14-day session; update it if
+`SESSION_DAYS` changes.
 
 The header shows the Drive state of the signed-in account. **Drive à réautoriser**
 appears once Google has refused the stored token, which the service only detects
@@ -402,6 +403,7 @@ request body limit is 1 MiB; the demo text endpoint has a smaller limit.
 | --- | --- | --- | --- |
 | GET | `/` | Public | HTML home page |
 | GET | `/confidentialite` | Public | HTML privacy page |
+| GET | `/conditions` | Public | HTML terms of service |
 | GET | `/login` | Public | `302` to the Google login start, returning to `/` |
 | GET | `/login/drive` | Public redirect; destination requires a session | `302` to the Drive authorization start, returning to `/` |
 | GET | `/health` | Public | `200` with `{"status":"ok"}` after a local SQLite check |
