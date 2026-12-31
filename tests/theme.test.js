@@ -4,7 +4,7 @@ import { loadConfig } from '../src/config.js';
 import { createApp } from '../src/http/app.js';
 
 const NAV_LINKS = ['/', '/admin/service', '/admin', '/admin/applications', '/admin/access'];
-const PAGES = [...NAV_LINKS, '/demo', '/confidentialite'];
+const PAGES = [...NAV_LINKS, '/demo', '/confidentialite', '/conditions'];
 
 async function createTestApp(t) {
   const config = loadConfig({
@@ -28,7 +28,7 @@ test('Toutes les pages partagent le header du design system et signalent la page
       NAV_LINKS.includes(url) ? [url] : []);
     const links = [...body.matchAll(/class="nz-nav-link" href="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(links, NAV_LINKS);
-    assert.match(body, /<footer class="nz-footer">.*href="\/confidentialite"/);
+    assert.match(body, /<footer class="nz-footer">.*href="\/confidentialite".*href="\/conditions"/);
   }
 });
 

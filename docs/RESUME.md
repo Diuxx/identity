@@ -20,7 +20,7 @@ per-application Google Drive authorization and explicit JSON synchronization.
 - `src/sync/` exposes explicit versioned sync with conflict detection; login
   does not synchronize data.
 - `src/http/` provides Fastify routes, CORS/origin enforcement, cookies, the
-  public home page, `/confidentialite` privacy page, and the optional admin pages
+  public home page, `/confidentialite` privacy page, `/conditions` terms of service, and the optional admin pages
   restricted to `ADMIN_EMAILS`: `/admin` account list, `/admin/applications`
   manager, `/admin/access` export tokens, `/admin/service` dashboard, and `/demo`.
 - `src/lib/app-presentation.js` validates the icon and lists the colors of the

@@ -14,6 +14,7 @@ a { color: inherit; }
 .nz-profile-trigger { display: flex; }
 .nz-profile-trigger.has-photo { box-shadow: 0 0 0 2px var(--color-data1); }
 .nz-footer { padding-block: var(--space-6); }
+.footer-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .nz-main a.text-link { color: var(--color-accent); text-underline-offset: 3px; }
 
 /* Couleurs du cadre des applications : voir APP_COLORS dans src/lib/app-presentation.js. */
