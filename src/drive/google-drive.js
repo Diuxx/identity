@@ -171,10 +171,6 @@ export function createGoogleDrive({ config, repo, google, http = fetch }) {
     return files[0]?.id ?? null;
   }
 
-  async function hasLegacyFile(userId, appId) {
-    return Boolean(await findFile(userId, appId));
-  }
-
   async function resolveFileId(userId, appId, access) {
     const cachedId = repo.sync.getFileId(userId, appId);
     if (cachedId) return cachedId;
@@ -340,5 +336,5 @@ export function createGoogleDrive({ config, repo, google, http = fetch }) {
     };
   }
 
-  return { read, write, listFiles, openReader, readFile, writeFile, renameFile, deleteFile, hasLegacyFile, createTextFile };
+  return { read, write, listFiles, openReader, readFile, writeFile, renameFile, deleteFile, createTextFile };
 }

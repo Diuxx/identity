@@ -163,15 +163,17 @@ when it uses Drive, and disappears after a new authorization.
 Admins see the service status, aggregate statistics, and API routes at
 `/admin/service`. Other visitors are redirected to the home page.
 
-The **Compter mes fichiers** button counts JSON sync files only for the
-currently signed-in Google account. It explicitly reads Drive on demand;
-it does not create, change, or synchronize files. A count includes the
+The **Mesurer mon espace** button shows, for each application, how many JSON sync
+files it stores and their total size, next to the
+[export limits](#exporting-data). It only covers the currently signed-in Google
+account. It explicitly reads Drive on demand; it does not create, change, or synchronize files. A count includes the
 classic single-file document and any named multi-file documents, even if
 multi-file mode is currently disabled. An unavailable or revoked Drive
-authorization produces an unavailable count, not zero.
+authorization produces an unavailable measure, not zero. The limits block exports
+only: synchronization continues beyond them.
 
 The count endpoint requires a session and the exact `PUBLIC_BASE_URL` origin,
-and does not expose file names or counts to other application origins.
+and does not expose file names, counts, or sizes to other application origins.
 
 ## Admin Page
 
@@ -412,7 +414,7 @@ request body limit is 1 MiB; the demo text endpoint has a smaller limit.
 | POST | `/api/logout` | Allowed origin | `200` with `{"ok":true}`; removes the current session if present |
 | POST | `/api/drive/disconnect` | Session, allowed origin | `200` with `{"ok":true}`; removes the local Drive credential |
 | GET | `/api/home/access` | Service origin | `200` with `{"isAdmin":false}`; controls the administration menu |
-| POST | `/api/home/applications/:appId/file-count` | Session, service origin, Drive | `200` with counts for the signed-in user |
+| POST | `/api/home/applications/:appId/file-count` | Session, service origin, Drive | `200` with file count, size, and export limits for the signed-in user |
 
 `GET /api/public/status` returns `{"status":"ok","checks":{"api":"ok","sqlite":"ok"}}`.
 `GET /api/admin/status` adds
@@ -428,7 +430,7 @@ only indicates that a local credential exists, and `driveReconnectRequired` that
 Google refused it the last time it was used.
 
 For example, the file-count response is
-`{"appId":"pecule","legacy":1,"named":2,"total":3}`. It reads Drive metadata
+`{"appId":"pecule","legacy":1,"named":2,"total":3,"bytes":48210,"exportLimits":{"files":200,"bytes":52428800}}`. It reads Drive metadata
 on demand, including named files when multi-file mode is disabled. See
 [Service Page](#service-page).
 
