@@ -168,17 +168,6 @@ export async function createApp({ config, repo, auth, google, sync, drive, datab
     return reply.header('Cache-Control', 'no-store').send({ isAdmin: isAdmin(currentUser(request)) });
   });
 
-  app.post('/api/home/applications/:appId/file-count', async (request, reply) => {
-    requireCondition(request.headers.origin === config.publicBaseUrl,
-      403, 'ORIGIN_FORBIDDEN', 'Origine non autorisée.');
-    const user = requireUser(request);
-    const { appId } = request.params;
-    requireCondition(appId !== 'demo' && config.clientApps.apps.has(appId),
-      404, 'UNKNOWN_APP', 'Application inconnue.');
-    const counts = await sync.countFiles(user.id, appId);
-    return reply.header('Cache-Control', 'no-store').send({ appId, ...counts });
-  });
-
   app.post('/api/logout', async (request, reply) => {
     requireTrustedOrigin(request);
     repo.sessions.remove(request.cookies[cookies.sessionName]);

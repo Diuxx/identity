@@ -21,7 +21,6 @@ async function setup() {
   const files = [];
   let nextId = 0;
   const writes = [];
-  const reads = [];
   const failures = new Map();
   const index = new Map();
   const repo = {
@@ -63,7 +62,6 @@ async function setup() {
       });
     }
     if (method === 'GET') {
-      reads.push(url);
       const id = parsed.pathname.split('/').pop();
       const file = files.find(item => item.id === id && item.owner === owner);
       return file ? Response.json(file.document) : new Response('', { status: 404 });
@@ -122,7 +120,7 @@ async function setup() {
       headers: { origin, ...(user ? { cookie: `__Host-nicolabz_sid=${user}` } : {}) },
       ...(payload === undefined ? {} : { payload })
     });
-  return { app, config, files, writes, reads, failures, request };
+  return { app, config, files, writes, failures, request };
 }
 
 test('Multi-fichiers : création, pagination, lecture, versions et isolation', async t => {
@@ -222,38 +220,6 @@ test('Les dossiers en double empêchent les écritures au lieu de choisir arbitr
   const result = await request('PUT', path, { payload: { version: 1, data: {} } });
   assert.equal(result.json().error.code, 'DUPLICATE_DRIVE_FILES');
   assert.equal(writes.length, previousWrites);
-});
-
-test('Le comptage privé inclut les fichiers classiques et multiples sans écriture', async t => {
-  const { app, config, files, request, writes, reads } = await setup();
-  t.after(() => app.close());
-  await request('PUT', '/api/sync/pecule', { payload: { version: 0, data: {} } });
-  for (const name of ['one.json', 'two.json']) {
-    await request('PUT', `/api/sync/pecule/files/${name}`, { payload: { version: 0, data: {} } });
-  }
-  await request('PUT', '/api/sync/pecule/files/other.json', {
-    user: 'user2', payload: { version: 0, data: {} }
-  });
-  const path = '/api/home/applications/pecule/file-count';
-  config.clientApps.multipleApps.delete('pecule');
-  const previousWrites = writes.length;
-  const previousReads = reads.length;
-  const response = await request('POST', path, { origin: 'https://auth.example.org' });
-  assert.deepEqual(response.json(), { appId: 'pecule', legacy: 1, named: 2, total: 3 });
-  assert.equal(response.headers['cache-control'], 'no-store');
-  const other = await request('POST', path, { origin: 'https://auth.example.org', user: 'user2' });
-  assert.deepEqual(other.json(), { appId: 'pecule', legacy: 0, named: 1, total: 1 });
-  assert.equal(writes.length, previousWrites);
-  assert.equal(reads.length, previousReads);
-  assert.equal((await request('POST', path)).statusCode, 403);
-  assert.equal((await request('POST', path, { origin: 'https://auth.example.org', user: null })).statusCode, 401);
-  assert.equal((await request('POST', '/api/home/applications/demo/file-count', {
-    origin: 'https://auth.example.org'
-  })).statusCode, 404);
-  const folder = files.find(file => file.owner === 'user-1' && file.mimeType === 'application/vnd.google-apps.folder');
-  files.push({ ...folder, id: 'duplicate-folder' });
-  const duplicate = await request('POST', path, { origin: 'https://auth.example.org' });
-  assert.equal(duplicate.json().error.code, 'DUPLICATE_DRIVE_FILES');
 });
 
 test('Renommage et suppression versionnés conservent les autres fichiers et comptes', async t => {
