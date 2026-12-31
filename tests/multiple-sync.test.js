@@ -5,6 +5,8 @@ import { createGoogleDrive } from '../src/drive/google-drive.js';
 import { createSyncService } from '../src/sync/sync-service.js';
 import { createApp } from '../src/http/app.js';
 
+const sizeOf = document => String(Buffer.byteLength(JSON.stringify(document)));
+
 async function setup() {
   const config = loadConfig({
     NODE_ENV: 'production',
@@ -58,9 +60,15 @@ async function setup() {
       const offset = Number(parsed.searchParams.get('pageToken') || 0);
       const page = matches.slice(offset, offset + 1);
       return Response.json({
-        files: page.map(({ id, name: fileName }) => ({ id, name: fileName })),
+        files: page.map(({ id, name: fileName, document }) => ({
+          id, name: fileName, ...(document ? { size: sizeOf(document) } : {})
+        })),
         ...(offset + 1 < matches.length ? { nextPageToken: String(offset + 1) } : {})
       });
+    }
+    if (method === 'GET' && parsed.searchParams.get('fields') === 'size') {
+      const file = files.find(item => item.id === parsed.pathname.split('/').pop() && item.owner === owner);
+      return file ? Response.json({ size: sizeOf(file.document) }) : new Response('', { status: 404 });
     }
     if (method === 'GET') {
       reads.push(url);
@@ -239,10 +247,17 @@ test('Le comptage privé inclut les fichiers classiques et multiples sans écrit
   const previousWrites = writes.length;
   const previousReads = reads.length;
   const response = await request('POST', path, { origin: 'https://auth.example.org' });
-  assert.deepEqual(response.json(), { appId: 'pecule', legacy: 1, named: 2, total: 3 });
+  const exportLimits = { files: 200, bytes: 50 * 1024 * 1024 };
+  const storedBytes = owner => files.filter(file => file.owner === owner && file.document)
+    .reduce((total, file) => total + Number(sizeOf(file.document)), 0);
+  assert.deepEqual(response.json(), {
+    appId: 'pecule', legacy: 1, named: 2, total: 3, bytes: storedBytes('user-1'), exportLimits
+  });
   assert.equal(response.headers['cache-control'], 'no-store');
   const other = await request('POST', path, { origin: 'https://auth.example.org', user: 'user2' });
-  assert.deepEqual(other.json(), { appId: 'pecule', legacy: 0, named: 1, total: 1 });
+  assert.deepEqual(other.json(), {
+    appId: 'pecule', legacy: 0, named: 1, total: 1, bytes: storedBytes('user-2'), exportLimits
+  });
   assert.equal(writes.length, previousWrites);
   assert.equal(reads.length, previousReads);
   assert.equal((await request('POST', path)).statusCode, 403);

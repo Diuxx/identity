@@ -61,9 +61,19 @@ function compareExportedFiles(a, b) {
   return a.name < b.name ? -1 : 1;
 }
 
+/** Même liste pour le comptage et l'export : la page Service annonce ce que l'export vérifie. */
+async function listStoredEntries(reader) {
+  const entries = await reader.list();
+  requireStoredFileNames(entries.map(entry => entry.name).filter(name => name !== null));
+  return entries;
+}
+
+function totalSize(entries) {
+  return entries.reduce((total, entry) => total + entry.size, 0);
+}
+
 function requireExportableSize(entries) {
-  const bytes = entries.reduce((total, entry) => total + entry.size, 0);
-  requireCondition(entries.length <= EXPORT_MAX_FILES && bytes <= EXPORT_MAX_BYTES, 413, 'EXPORT_TOO_LARGE',
+  requireCondition(entries.length <= EXPORT_MAX_FILES && totalSize(entries) <= EXPORT_MAX_BYTES, 413, 'EXPORT_TOO_LARGE',
     `Export trop volumineux (maximum ${EXPORT_MAX_FILES} fichiers et ${EXPORT_MAX_BYTES / 1024 / 1024} Mio).`);
 }
 
@@ -124,17 +134,19 @@ export function createSyncService({ drive, mutex = createKeyedMutex(), clock = (
       return { appId, files: await listValidatedFiles(drive, userId, appId) };
     },
     async countFiles(userId, appId) {
-      const legacy = Number(await drive.hasLegacyFile(userId, appId));
-      const named = (await listValidatedFiles(drive, userId, appId)).length;
-      return { legacy, named, total: legacy + named };
+      const entries = await listStoredEntries(drive.openReader(userId, appId));
+      const legacy = entries.filter(entry => entry.name === null).length;
+      return {
+        legacy, named: entries.length - legacy, total: entries.length, bytes: totalSize(entries),
+        exportLimits: { files: EXPORT_MAX_FILES, bytes: EXPORT_MAX_BYTES }
+      };
     },
     /** Lecture seule et complète : un fichier illisible fait échouer tout l'export. */
     async exportApp(userId, appId, { signal: callerSignal } = {}) {
       return runWithTimeout(exportTimeoutMs, callerSignal, async signal => {
         const exportedAt = clock().toISOString();
         const reader = drive.openReader(userId, appId, signal);
-        const entries = await reader.list();
-        requireStoredFileNames(entries.map(entry => entry.name).filter(name => name !== null));
+        const entries = await listStoredEntries(reader);
         requireExportableSize(entries);
         entries.sort(compareExportedFiles);
         const files = await mapInParallel(entries, EXPORT_PARALLEL_READS, async ({ id, name }) => {

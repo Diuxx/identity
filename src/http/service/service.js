@@ -14,6 +14,9 @@ const ui = {
 };
 
 const numberFormatter = new Intl.NumberFormat('fr-FR');
+const sizeFormatter = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const MEBIBYTE = 1024 * 1024;
+const NEAR_LIMIT_RATIO = 0.8;
 const timeFormatter = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const counters = [ui.totalUsers, ui.activeUsers, ui.connectedDrives, ui.registeredApps];
 let applications = [];
@@ -85,6 +88,49 @@ function addLabel(row, text, className) {
   return label;
 }
 
+function addUsage(row) {
+  const usage = document.createElement('div');
+  usage.className = 'application-usage';
+  usage.hidden = true;
+  row.append(usage);
+  return usage;
+}
+
+function usageGauge(text, value, limit) {
+  const gauge = document.createElement('label');
+  addLabel(gauge, text, 'application-usage-text');
+  const bar = document.createElement('progress');
+  bar.className = 'nz-progress';
+  bar.max = limit;
+  bar.value = value;
+  gauge.append(bar);
+  return gauge;
+}
+
+function exportStatus({ total, bytes, exportLimits }) {
+  const ratio = Math.max(total / exportLimits.files, bytes / exportLimits.bytes);
+  if (ratio > 1) return 'Trop volumineux pour l’export';
+  return ratio >= NEAR_LIMIT_RATIO ? 'Proche de la limite d’export' : 'Export possible';
+}
+
+function showUsage(app, counts) {
+  const { total, bytes, exportLimits } = counts;
+  app.count.textContent = exportStatus(counts);
+  app.usage.replaceChildren(
+    usageGauge(`${numberFormatter.format(total)} / ${numberFormatter.format(exportLimits.files)} fichiers`,
+      total, exportLimits.files),
+    usageGauge(`${sizeFormatter.format(bytes / MEBIBYTE)} / ${sizeFormatter.format(exportLimits.bytes / MEBIBYTE)} Mio`,
+      bytes, exportLimits.bytes)
+  );
+  app.usage.hidden = false;
+}
+
+function isValidUsage(counts, appId) {
+  return counts.appId === appId &&
+    [counts.total, counts.bytes].every(value => Number.isSafeInteger(value) && value >= 0) &&
+    [counts.exportLimits?.files, counts.exportLimits?.bytes].every(value => Number.isSafeInteger(value) && value > 0);
+}
+
 async function loadApplications() {
   applications = [];
   ui.applicationsList.replaceChildren();
@@ -103,13 +149,14 @@ async function loadApplications() {
       addLabel(row, app.id, 'application-name');
       addLabel(row, app.requiresDrive ? 'Drive requis à la connexion' : 'Drive facultatif', 'chip enabled');
       addLabel(row, app.multiple ? 'Multi-fichiers' : 'Fichier unique', 'chip planned');
-      const count = addLabel(row, 'Fichiers : non comptés', 'application-count');
+      const count = addLabel(row, 'Non mesuré', 'application-count');
       count.setAttribute('role', 'status');
+      const usage = addUsage(row);
       ui.applicationsList.append(row);
-      return { id: app.id, count };
+      return { id: app.id, count, usage };
     });
     ui.applicationsMessage.textContent = applications.length
-      ? 'Le comptage n’est lancé qu’à votre demande.'
+      ? 'La mesure n’est lancée qu’à votre demande.'
       : 'Aucune application configurée.';
     ui.countFiles.disabled = applications.length === 0;
   } catch {
@@ -123,7 +170,8 @@ async function countApplicationFiles() {
   let hasError = false;
   let needsLogin = false;
   for (const app of applications) {
-    app.count.textContent = 'Comptage…';
+    app.count.textContent = 'Mesure…';
+    app.usage.hidden = true;
     try {
       const response = await fetch(`/api/home/applications/${encodeURIComponent(app.id)}/file-count`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store'
@@ -139,22 +187,20 @@ async function countApplicationFiles() {
         } else if (['DRIVE_RECONNECT_REQUIRED', 'DRIVE_ACCESS_DENIED'].includes(result.error?.code)) {
           app.count.textContent = 'Drive à réautoriser';
         } else {
-          app.count.textContent = 'Comptage indisponible';
+          app.count.textContent = 'Mesure indisponible';
         }
         continue;
       }
-      if (result.appId !== app.id || !Number.isSafeInteger(result.total) || result.total < 0) {
-        throw new Error('Comptage invalide');
-      }
-      app.count.textContent = `Fichiers : ${numberFormatter.format(result.total)}`;
+      if (!isValidUsage(result, app.id)) throw new Error('Mesure invalide');
+      showUsage(app, result);
     } catch {
       hasError = true;
-      app.count.textContent = 'Comptage indisponible';
+      app.count.textContent = 'Mesure indisponible';
     }
   }
   ui.applicationsMessage.textContent = needsLogin
-    ? 'Connectez-vous, puis lancez le comptage pour votre compte.'
-    : hasError ? 'Certains comptages sont indisponibles.' : 'Comptage terminé pour votre compte.';
+    ? 'Connectez-vous, puis lancez la mesure pour votre compte.'
+    : hasError ? 'Certaines mesures sont indisponibles.' : 'Mesure terminée pour votre compte.';
   ui.countFiles.disabled = false;
 }
 
