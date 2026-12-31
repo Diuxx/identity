@@ -72,7 +72,7 @@ test('La liste des interfaces présente les routes fonctionnelles et leurs méth
     'PUT /api/sync/:appId/files/:name', 'PATCH /api/sync/:appId/files/:name',
     'DELETE /api/sync/:appId/files/:name?version=N',
     'GET /demo', 'GET /demo/login', 'GET /demo/drive',
-    'POST /api/demo/text-file', 'GET /api/home/access', 'POST /api/home/applications/:appId/file-count',
+    'POST /api/demo/text-file', 'GET /api/home/access',
     'GET /api/export/:appId',
     'GET /admin', 'GET /admin/login', 'GET /api/admin/status', 'GET /api/admin/users'
   ]);

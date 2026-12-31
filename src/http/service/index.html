@@ -26,7 +26,7 @@
       <aside class="health-panel" aria-labelledby="health-title">
         <div class="panel-heading">
           <span id="health-title" class="micro-label">ÉTAT DU SERVICE</span>
-          <button id="refresh" class="refresh" type="button" aria-label="Actualiser l'état, les statistiques et les applications" title="Actualiser">↻</button>
+          <button id="refresh" class="refresh" type="button" aria-label="Actualiser l'état et les statistiques" title="Actualiser">↻</button>
         </div>
         <div class="health-state">
           <span id="status-indicator" class="status-indicator is-loading" aria-hidden="true"></span>
@@ -60,19 +60,6 @@
           <strong id="registered-apps" class="metric-value">—</strong>
           <span class="metric-help">Clients configurés, hors démo</span>
         </article>
-      </section>
-
-      <section class="detail-panel applications-panel" aria-labelledby="applications-title">
-        <div class="section-heading applications-heading">
-          <div>
-            <h2 id="applications-title">Applications autorisées</h2>
-            <p class="applications-help">Le nombre de fichiers concerne uniquement votre compte Google connecté.</p>
-          </div>
-          <button id="count-files" class="count-button" type="button" disabled>Compter mes fichiers</button>
-        </div>
-        <p id="applications-message" class="applications-message" role="status">Chargement des applications…</p>
-        <ul id="applications-list" class="applications-list" aria-label="Applications configurées"></ul>
-        <p class="applications-help">Le comptage inclut les fichiers JSON classiques et multiples ; il lit Drive sans modifier les données.</p>
       </section>
 
       <div class="detail-grid">
@@ -142,13 +129,12 @@
           </details>
           <details class="endpoint-group">
             <summary>Démo et page Service</summary>
-            <p class="endpoint-help">La démo est réservée à l’administrateur. Le comptage exige une session et l’origine du service.</p>
+            <p class="endpoint-help">La démo est réservée à l’administrateur.</p>
             <div class="endpoint-row"><span class="method">GET</span><code>/demo</code><a href="/demo" aria-label="Ouvrir la démonstration">↗</a></div>
             <div class="endpoint-row"><span class="method">GET</span><code>/demo/login</code><span class="endpoint-note">Démo</span></div>
             <div class="endpoint-row"><span class="method">GET</span><code>/demo/drive</code><span class="endpoint-note">Admin</span></div>
             <div class="endpoint-row"><span class="method write">POST</span><code>/api/demo/text-file</code><span class="endpoint-note">Admin</span></div>
             <div class="endpoint-row"><span class="method">GET</span><code>/api/home/access</code><span class="endpoint-note">Service</span></div>
-            <div class="endpoint-row"><span class="method write">POST</span><code>/api/home/applications/:appId/file-count</code><span class="endpoint-note">Privé</span></div>
           </details>
           <details class="endpoint-group">
             <summary>Export des données</summary>

@@ -123,11 +123,6 @@ export function createSyncService({ drive, mutex = createKeyedMutex(), clock = (
     async listFiles(userId, appId) {
       return { appId, files: await listValidatedFiles(drive, userId, appId) };
     },
-    async countFiles(userId, appId) {
-      const legacy = Number(await drive.hasLegacyFile(userId, appId));
-      const named = (await listValidatedFiles(drive, userId, appId)).length;
-      return { legacy, named, total: legacy + named };
-    },
     /** Lecture seule et complète : un fichier illisible fait échouer tout l'export. */
     async exportApp(userId, appId, { signal: callerSignal } = {}) {
       return runWithTimeout(exportTimeoutMs, callerSignal, async signal => {
