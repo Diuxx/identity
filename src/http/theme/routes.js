@@ -6,7 +6,6 @@ const TEXT = 'text/plain; charset=utf-8';
 
 const assets = [
   { path: '/favicon.svg', filename: 'favicon.svg', contentType: 'image/svg+xml' },
-  { path: '/theme/lucide-license.txt', filename: 'lucide-license.txt', contentType: TEXT },
   { path: '/theme/icons-license.txt', filename: 'nicolabz/LICENSE', contentType: TEXT },
   { path: '/theme/icons.svg', filename: 'nicolabz/icons.svg', contentType: 'image/svg+xml' },
   ...['theme', 'fonts', 'typography', 'components', 'tables', 'icons', 'decorations', 'layout']
