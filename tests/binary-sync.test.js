@@ -5,6 +5,8 @@ import Database from 'better-sqlite3';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { createClientAppRegistry } from '../src/lib/client-app-registry.js';
+import { BINARY_TYPES, binaryPolicy, checkUpload } from '../src/lib/binary-policy.js';
 import { loadConfig } from '../src/config.js';
 import { openDatabase } from '../src/db/database.js';
 import { createRepositories } from '../src/db/repositories.js';
@@ -12,7 +14,7 @@ import { createGoogleDrive } from '../src/drive/google-drive.js';
 import { createBinaryService, chunkSize } from '../src/sync/binary-service.js';
 import { createApp } from '../src/http/app.js';
 
-const content = Buffer.concat([Buffer.alloc(chunkSize, 0xab), Buffer.from([255, 0, 49])]);
+const content = Buffer.concat([Buffer.from('%PDF-1.7'), Buffer.alloc(chunkSize - 8, 0xab), Buffer.from([255, 0, 49])]);
 const digest = createHash('sha256').update(content).digest('hex');
 const base = '/api/sync/learn/blobs';
 const item = base + '/' + digest;
@@ -25,11 +27,10 @@ const partial = () => new Response(null, { status: 308, headers: { Range: 'bytes
 
 async function setup(t) {
   const config = loadConfig({
-    PUBLIC_BASE_URL: 'http://localhost:3000', GOOGLE_CLIENT_ID: 'test', GOOGLE_CLIENT_SECRET: 'test',
+    PUBLIC_BASE_URL: 'http://localhost:3000', ADMIN_EMAILS: 'first@example.org', GOOGLE_CLIENT_ID: 'test', GOOGLE_CLIENT_SECRET: 'test',
     TOKEN_ENCRYPTION_KEY_BASE64: Buffer.alloc(32, 4).toString('base64'),
-    BINARY_APP_IDS: 'learn',
     CLIENT_APPS_JSON: JSON.stringify([
-      { id: 'learn', origins: ['https://learn.example.org'] },
+      { id: 'learn', binaryFiles: true, origins: ['https://learn.example.org'] },
       { id: 'legacy', origins: ['https://legacy.example.org'], multiple: true }
     ])
   });
@@ -50,8 +51,9 @@ async function setup(t) {
   };
   const google = { oauthClientForDrive: token => ({ getAccessToken: async () => ({ token }) }) };
   const drive = createGoogleDrive({ config, repo, google, http });
-  const binary = createBinaryService({ drive: drive.binary, uploads: repo.uploads, cipher: config.cipher });
-  const app = await createApp({ config, repo, drive, binary });
+  const binary = createBinaryService({ drive: drive.binary, uploads: repo.uploads, cipher: config.cipher, clientApps: config.clientApps });
+  const clientAppRegistry = createClientAppRegistry({ config, repo });
+  const app = await createApp({ config, repo, drive, binary, clientAppRegistry });
   t.after(async () => { await app.close(); database.close(); });
   function send(method, url, payload, headers) {
     return app.inject({ method, url, payload, headers: {
@@ -59,7 +61,7 @@ async function setup(t) {
       ...(method === 'PUT' ? { 'content-type': 'application/octet-stream' } : {}), ...headers
     } });
   }
-  const begin = () => send('POST', item, { size: content.length });
+  const begin = () => send('POST', item, { size: content.length, mediaType: 'application/pdf' });
   const put = offset => send('PUT', item + '?offset=' + offset, content.subarray(offset, offset + chunkSize));
   return { database, repo, config, send, calls, responses, begin, put };
 }
@@ -161,7 +163,7 @@ test('Migration from v4 preserves credentials and resumes only the matching unex
   const migrated = openDatabase(filename);
   const repo = createRepositories(migrated, () => 1000);
   assert.equal(repo.drive.getEncryptedToken(1), 'credential');
-  repo.uploads.start(key, 'opaque', content.length);
+  repo.uploads.start(key, 'opaque', content.length, 'application/pdf');
   repo.uploads.advance(key, chunkSize);
   migrated.close();
   const reopened = openDatabase(filename);
@@ -186,4 +188,77 @@ test('Correct browser preflight succeeds and a truncated Drive range fails close
     'content-range': `bytes ${chunkSize}-${content.length - 1}/${content.length}`
   } }));
   assert.equal((await send('GET', item + '?offset=' + chunkSize)).statusCode, 502);
+});
+
+test('Admin updates apply to the next block and keep earlier files readable', async t => {
+  const { send, begin, put, responses, repo, calls } = await setup(t);
+  const admin = { origin: 'http://localhost:3000' };
+  const update = changes => send('PATCH', '/api/admin/applications/learn', changes, admin);
+  responses.push(list(), started(), partial(), list(metadata), Response.json(metadata));
+  assert.equal((await begin()).statusCode, 200);
+  assert.equal((await put(0)).json().offset, chunkSize);
+  assert.equal((await update({ binaryMaxMiB: 1 })).statusCode, 200);
+  assert.equal((await put(chunkSize)).json().error.code, 'BINARY_TOO_LARGE');
+  assert.equal((await begin()).statusCode, 413);
+  await update({ binaryMaxMiB: 10, binaryTypes: ['text/html'] });
+  assert.equal((await put(chunkSize)).json().error.code, 'BINARY_TYPE_FORBIDDEN');
+  assert.equal((await begin()).statusCode, 415);
+  await update({ binaryFiles: false });
+  assert.equal((await send('GET', base)).statusCode, 403);
+  assert.equal((await put(chunkSize)).statusCode, 403);
+  assert.equal(calls.length, 3);
+  const saved = repo.clientApps.list().find(app => app.id === 'learn');
+  assert.equal(saved.binaryMaxMiB, 10);
+  assert.deepEqual(saved.binaryTypes, ['text/html']);
+  await update({ binaryFiles: true });
+  assert.equal((await send('GET', base)).json().files.length, 1);
+  await update({ binaryTypes: ['application/pdf'] });
+  assert.equal((await put(chunkSize)).json().complete, true);
+});
+
+test('Admin validates new binary settings, defaults to disabled and keeps partial edits isolated', async t => {
+  const { send, config } = await setup(t);
+  const admin = { origin: 'http://localhost:3000' };
+  const route = '/api/admin/applications';
+  const options = { id: 'photos', origins: ['https://photos.example.org'], binaryMaxMiB: 4, binaryTypes: ['image/png'] };
+  const created = await send('POST', route, options, admin);
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.json().application.binaryFiles, false);
+  assert.equal((await send('PATCH', route + '/photos', { binaryFiles: true }, { ...admin, cookie: 'nicolabz_sid=second' })).statusCode, 403);
+  for (const changes of [{ binaryMaxMiB: 0 }, { binaryMaxMiB: 1.5 }, { binaryTypes: [] },
+    { binaryTypes: ['*/*'] }, { binaryTypes: ['image/png', 'image/png'] }]) {
+    assert.equal((await send('PATCH', route + '/photos', changes, admin)).statusCode, 400);
+  }
+  await send('PATCH', route + '/photos', { binaryFiles: true }, admin);
+  assert.deepEqual(config.clientApps.binaryPolicies.get('photos'),
+    { binaryFiles: true, binaryMaxMiB: 4, binaryTypes: ['image/png'] });
+  assert.equal(config.clientApps.binaryPolicies.get('learn').binaryMaxMiB, 250);
+  await send('PATCH', route + '/photos', { revoked: true }, admin);
+  assert.equal(config.clientApps.binaryPolicies.has('photos'), false);
+});
+
+test('The first chunk must match the declared format before forwarding bytes', async t => {
+  const { send, begin, responses, calls } = await setup(t);
+  responses.push(list(), started());
+  assert.equal((await begin()).statusCode, 200);
+  const wrong = await send('PUT', item + '?offset=0', Buffer.alloc(chunkSize));
+  assert.equal(wrong.json().error.code, 'BINARY_TYPE_MISMATCH');
+  assert.equal(calls.length, 2);
+});
+
+test('Supported signatures and exact MiB boundary', () => {
+  const policy = binaryPolicy({ binaryFiles: true, binaryMaxMiB: 1, binaryTypes: BINARY_TYPES });
+  const samples = {
+    'application/pdf': Buffer.from('%PDF-1.7'),
+    'text/html': Buffer.from('\uFEFF <!--intro--> <!DOCTYPE html><html>'),
+    'image/jpeg': Buffer.from('ffd8ffe0', 'hex'),
+    'image/png': Buffer.from('89504e470d0a1a0a', 'hex'),
+    'image/gif': Buffer.from('GIF89a'),
+    'image/webp': Buffer.from('RIFF1234WEBP')
+  };
+  for (const type of BINARY_TYPES) {
+    checkUpload(policy, chunkSize, type, samples[type]);
+    assert.throws(() => checkUpload(policy, chunkSize + 1, type), { statusCode: 413 });
+    assert.throws(() => checkUpload(policy, 1, type, Buffer.from('x')), { statusCode: 415 });
+  }
 });

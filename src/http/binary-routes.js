@@ -1,4 +1,5 @@
 import { requireCondition } from '../lib/errors.js';
+import { requireBinaryAccess } from '../lib/binary-policy.js';
 import { chunkSize } from '../sync/binary-service.js';
 
 const path = '/api/sync/:appId/blobs';
@@ -12,8 +13,11 @@ const position = {
   properties: { offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } }
 };
 const start = {
-  type: 'object', required: ['size'], additionalProperties: false,
-  properties: { size: { type: 'integer', minimum: 1, maximum: 5 * 1024 ** 4 } }
+  type: 'object', required: ['size', 'mediaType'], additionalProperties: false,
+  properties: {
+    size: { type: 'integer', minimum: 1, maximum: 5 * 1024 ** 4 },
+    mediaType: { type: 'string', minLength: 1, maxLength: 100 }
+  }
 };
 
 export async function registerBinaryRoutes(app, { config, binary, requireSyncAccess }) {
@@ -24,7 +28,7 @@ export async function registerBinaryRoutes(app, { config, binary, requireSyncAcc
     reply.header('Cache-Control', 'no-store');
     const user = requireSyncAccess(request);
     const { appId, digest } = request.params;
-    requireCondition(config.binaryApps.has(appId), 403, 'BINARY_DISABLED', 'Stockage binaire désactivé.');
+    requireBinaryAccess(config.clientApps, appId);
     // A cookie may have switched accounts since the browser queued this request.
     requireCondition(request.headers['x-identity-user'] === String(user.id),
       409, 'ACCOUNT_CHANGED', 'Vérifie le compte connecté.');
@@ -41,7 +45,7 @@ export async function registerBinaryRoutes(app, { config, binary, requireSyncAcc
 
   app.get(path, request => binary.list(request.binaryKey));
   app.post(item, { schema: { params, body: start } },
-    request => binary.begin(request.binaryKey, request.body.size));
+    request => binary.begin(request.binaryKey, request.body));
   app.put(item, { schema: { params, querystring: position }, bodyLimit: chunkSize },
     request => binary.write(request.binaryKey, request.query.offset, request.body));
   app.get(item, { schema: { params, querystring: position } }, async (request, reply) => {

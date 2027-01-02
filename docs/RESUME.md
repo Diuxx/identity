@@ -17,10 +17,11 @@ per-application Google Drive authorization and explicit JSON synchronization.
   Drive credentials, and per-app Drive file IDs.
 - `src/drive/` reads and writes JSON in each user's Drive `appDataFolder`;
   multi-file apps use per-app folders.
-- Binary storage is opt-in via `BINARY_APP_IDS`. `src/http/binary-routes.js`
+- Binary policies are managed per application in `/admin/applications`.
+  `src/lib/binary-policy.js` validates upload limits, formats and signatures. `src/http/binary-routes.js`
   verifies the session, origin and expected account. `src/sync/binary-service.js`
   serializes transfers per user, application and digest. `src/drive/binary-drive.js`
-  uses resumable uploads and range reads. SQLite v5 keeps encrypted session URLs
+  uses resumable uploads and range reads. SQLite v6 keeps encrypted session URLs
   and progress in `binary_uploads`, never the file contents.
 - `src/sync/` exposes explicit versioned sync with conflict detection; login
   does not synchronize data.

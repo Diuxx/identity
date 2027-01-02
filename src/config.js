@@ -41,10 +41,6 @@ export function loadConfig(env = process.env) {
   const port = Number(env.PORT ?? 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT invalide.');
   const allowedEmails = parseEmailList(env.ALLOWED_EMAILS);
-  const binaryApps = new Set((env.BINARY_APP_IDS || '').split(',').map(id => id.trim()).filter(Boolean));
-  for (const id of binaryApps) {
-    if (!/^[a-z][a-z0-9_-]{0,39}$/.test(id) || id === 'demo') throw new Error('BINARY_APP_IDS invalide.');
-  }
   const cipher = createTokenCipher(env.TOKEN_ENCRYPTION_KEY_BASE64);
   return {
     isProduction, port, host: env.HOST || '0.0.0.0',
@@ -55,6 +51,6 @@ export function loadConfig(env = process.env) {
     sessionDurationMs: days * 24 * 60 * 60 * 1000,
     allowedEmails,
     adminEmails: parseAdminEmails(env.ADMIN_EMAILS, allowedEmails),
-    importedClientApps, clientApps, binaryApps, cipher
+    importedClientApps, clientApps, cipher
   };
 }

@@ -84,14 +84,17 @@ export function createRepositories(db, clock = () => Date.now()) {
           originsByApp.set(appId, [...(originsByApp.get(appId) ?? []), origin]);
         }
         return db.prepare(`SELECT id, name, description, color, icon IS NOT NULL AS hasIcon,
-          requires_drive AS requiresDrive, multiple, created_at AS createdAt,
+          requires_drive AS requiresDrive, multiple, binary_files AS binaryFiles,
+          binary_max_mib AS binaryMaxMiB, binary_types AS binaryTypes, created_at AS createdAt,
           updated_at AS updatedAt, revoked_at AS revokedAt FROM client_apps ORDER BY id`).all()
           .map(app => ({
             ...app,
             origins: originsByApp.get(app.id) ?? [],
             hasIcon: Boolean(app.hasIcon),
             requiresDrive: Boolean(app.requiresDrive),
-            multiple: Boolean(app.multiple)
+            multiple: Boolean(app.multiple),
+            binaryFiles: Boolean(app.binaryFiles),
+            binaryTypes: JSON.parse(app.binaryTypes)
           }));
       },
       // `icon` vaut { type, data }, ou null sans icône.
@@ -102,10 +105,11 @@ export function createRepositories(db, clock = () => Date.now()) {
       create(app) {
         db.transaction(() => {
           db.prepare(`INSERT INTO client_apps
-            (id, name, description, color, icon_type, icon, requires_drive, multiple, created_at, updated_at)
-            VALUES (@id, @name, @description, @color, @iconType, @icon, @requiresDrive, @multiple, @now, @now)`).run({
+            (id, name, description, color, icon_type, icon, requires_drive, multiple, binary_files, binary_max_mib, binary_types, created_at, updated_at)
+            VALUES (@id, @name, @description, @color, @iconType, @icon, @requiresDrive, @multiple, @binaryFiles, @binaryMaxMiB, @binaryTypes, @now, @now)`).run({
             id: app.id, name: app.name, description: app.description, color: app.color,
             iconType: app.icon?.type ?? null, icon: app.icon?.data ?? null,
+            binaryFiles: Number(app.binaryFiles), binaryMaxMiB: app.binaryMaxMiB, binaryTypes: JSON.stringify(app.binaryTypes),
             requiresDrive: Number(app.requiresDrive), multiple: Number(app.multiple), now: now()
           });
           saveClientAppOrigins(app.id, app.origins);
@@ -118,9 +122,11 @@ export function createRepositories(db, clock = () => Date.now()) {
             db.prepare('UPDATE client_apps SET icon_type=?, icon=? WHERE id=?')
               .run(app.icon?.type ?? null, app.icon?.data ?? null, app.id);
           }
-          db.prepare(`UPDATE client_apps SET name=@name, description=@description, color=@color, requires_drive=@requiresDrive, multiple=@multiple, updated_at=@now,
+          db.prepare(`UPDATE client_apps SET name=@name, description=@description, color=@color, requires_drive=@requiresDrive, multiple=@multiple,
+            binary_files=@binaryFiles, binary_max_mib=@binaryMaxMiB, binary_types=@binaryTypes, updated_at=@now,
             revoked_at=CASE WHEN @revoked THEN COALESCE(revoked_at, @now) END WHERE id=@id`).run({
             id: app.id, name: app.name, description: app.description, color: app.color,
+            binaryFiles: Number(app.binaryFiles), binaryMaxMiB: app.binaryMaxMiB, binaryTypes: JSON.stringify(app.binaryTypes),
             requiresDrive: Number(app.requiresDrive), multiple: Number(app.multiple),
             revoked: Number(app.revoked), now: now()
           });
@@ -176,17 +182,17 @@ export function createRepositories(db, clock = () => Date.now()) {
     },
     uploads: {
       find({ userId, appId, digest }) {
-        return db.prepare(`SELECT url_encrypted AS encrypted, size, next_offset AS offset
+        return db.prepare(`SELECT url_encrypted AS encrypted, size, media_type AS mediaType, next_offset AS offset
           FROM binary_uploads WHERE user_id=? AND app_id=? AND digest=? AND expires_at>?`)
           .get(userId, appId, digest, now());
       },
-      start({ userId, appId, digest }, encrypted, size) {
+      start({ userId, appId, digest }, encrypted, size, mediaType) {
         const expires = now() + 7 * 24 * 60 * 60 * 1000;
-        db.prepare(`INSERT INTO binary_uploads(user_id, app_id, digest, url_encrypted, size, next_offset, expires_at)
-          VALUES (?, ?, ?, ?, ?, 0, ?)
+        db.prepare(`INSERT INTO binary_uploads(user_id, app_id, digest, url_encrypted, size, media_type, next_offset, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, 0, ?)
           ON CONFLICT(user_id, app_id, digest) DO UPDATE SET url_encrypted=excluded.url_encrypted,
-          size=excluded.size, next_offset=0, expires_at=excluded.expires_at`)
-          .run(userId, appId, digest, encrypted, size, expires);
+          size=excluded.size, media_type=excluded.media_type, next_offset=0, expires_at=excluded.expires_at`)
+          .run(userId, appId, digest, encrypted, size, mediaType, expires);
       },
       advance({ userId, appId, digest }, offset) {
         db.prepare('UPDATE binary_uploads SET next_offset=? WHERE user_id=? AND app_id=? AND digest=?')

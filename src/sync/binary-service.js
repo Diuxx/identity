@@ -1,3 +1,4 @@
+import { checkUpload, requireBinaryAccess } from '../lib/binary-policy.js';
 import { AppError, requireCondition } from '../lib/errors.js';
 import { createKeyedMutex } from './keyed-mutex.js';
 
@@ -12,7 +13,7 @@ function checkFile(file, size) {
     'Taille ou empreinte Drive incorrecte. Vérifie le fichier avant de réessayer.');
 }
 
-export function createBinaryService({ drive, uploads, cipher }) {
+export function createBinaryService({ drive, uploads, cipher, clientApps }) {
   const mutex = createKeyedMutex();
 
   async function transfer(key, pending, data) {
@@ -31,9 +32,11 @@ export function createBinaryService({ drive, uploads, cipher }) {
     return progress(size, result.offset);
   }
 
-  async function begin(key, size) {
+  async function begin(key, { size, mediaType }) {
+    checkUpload(requireBinaryAccess(clientApps, key.appId), size, mediaType);
     const pending = uploads.find(key);
-    if (pending) {
+    if (pending?.mediaType) {
+      requireCondition(pending.mediaType === mediaType, 409, 'BINARY_TYPE_CONFLICT', 'Le format du transfert a changé.');
       requireCondition(pending.size === size, 409, 'BINARY_SIZE_CONFLICT', 'Une autre taille est déjà enregistrée.');
       const status = await transfer(key, pending);
       if (status) return status;
@@ -45,17 +48,18 @@ export function createBinaryService({ drive, uploads, cipher }) {
       return progress(size, size);
     }
     const url = await drive.start(key, size);
-    uploads.start(key, cipher.encrypt(url), size);
+    uploads.start(key, cipher.encrypt(url), size, mediaType);
     return progress(size, 0);
   }
 
   async function write(key, offset, data) {
     const pending = uploads.find(key);
     const expired = () => new AppError(409, 'UPLOAD_EXPIRED', 'Réinitialise le transfert pour reprendre.');
-    if (!pending) throw expired();
+    if (!pending?.mediaType) throw expired();
     requireCondition(offset === pending.offset, 409, 'OFFSET_CONFLICT', 'Vérifie la position du transfert.');
     requireCondition(data.length === Math.min(chunkSize, pending.size - offset),
       400, 'INVALID_CHUNK_SIZE', 'Taille du bloc incorrecte.');
+    checkUpload(requireBinaryAccess(clientApps, key.appId), pending.size, pending.mediaType, offset === 0 ? data : null);
     const result = await transfer(key, pending, data);
     if (!result) throw expired();
     return result;

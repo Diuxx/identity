@@ -22,7 +22,7 @@ const auth = createAuthService({ config, repo, google });
 const exportTokens = createExportTokens({ config, repo });
 const drive = createGoogleDrive({ config, repo, google });
 const sync = createSyncService({ drive });
-const binary = createBinaryService({ drive: drive.binary, uploads: repo.uploads, cipher: config.cipher });
+const binary = createBinaryService({ drive: drive.binary, uploads: repo.uploads, cipher: config.cipher, clientApps: config.clientApps });
 const app = await createApp({ config, repo, auth, google, sync, drive, binary, database, clientAppRegistry, exportTokens });
 if (config.importedClientApps.length) {
   app.log.warn('CLIENT_APPS_JSON n’est importé qu’une fois, à la création de la table des applications. Il est ignoré ensuite et peut être retiré.');
