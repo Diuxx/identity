@@ -627,6 +627,53 @@ instances against the same data. Drive writes outside this process are not
 protected by an atomic compare-and-swap. The existing 1 MiB HTTP request body
 limit applies to each write.
 
+## Resumable binary storage
+
+Back up SQLite and the encryption key before deployment. Startup migrates
+to schema v5 even when binary storage is disabled. A pre-v5 server refuses
+this database. For rollback, restore the matching pre-upgrade backup.
+
+Set `BINARY_APP_IDS=learn` in the server environment and restart Identity.
+The default is empty. Use comma-separated registered IDs to allow other apps.
+The exact app origin, active Identity session and Drive authorization are
+required. Neither `multiple` nor `requiresDrive` enables binary transfers.
+Login and Drive consent alone never start a transfer.
+
+Send cookies with `credentials: 'include'` and set `X-Identity-User` to the
+decimal user ID from `GET /api/session` associated with the **original**
+local library. Stop on `ACCOUNT_CHANGED`. Never change the header to retry
+an old account's queue. The API derives ownership from the cookie.
+
+Use `/api/sync/:appId/blobs` as the base URL. The digest is the lowercase
+64-character SHA-256 hex of the original bytes. All offsets are zero-based.
+
+| Method | Relative URL | Request and response |
+|---|---|---|
+| GET | base | `{ "files": [{ "digest": "...", "size": 42, "verified": true }] }` |
+| POST | `/:digest` | JSON `{"size":42}` starts, probes or deduplicates a nonempty file |
+| PUT | `/:digest?offset=N` | Raw `application/octet-stream` bytes at the returned offset |
+| GET | `/:digest?offset=N` | One block of up to 1 MiB, HTTP 200. Advance by its byte length |
+| DELETE | `/:digest` | Permanently removes the file and local transfer record. Returns `{"ok":true}` even if absent |
+
+POST and PUT return `{ "size": 42, "offset": 0, "chunkSize": 1048576, "complete": false }`
+with the current values. Upload exactly the smaller of the remaining bytes
+and `chunkSize`. After a lost response, `UPLOAD_EXPIRED` or `OFFSET_CONFLICT`,
+repeat POST and resume at the offset acknowledged by Drive. An expired
+session may restart at zero. Use bounded retries with backoff. Only update
+the application catalogue once `complete` is true. Before accepting restored
+bytes verify the total size and SHA-256 locally. A mismatch blocks reads
+and successful completion. Inspect the original before explicit removal
+of an unverified file.
+
+Files live at `nicolabz.<appId>.<digest>.bin` in the user's private
+`appDataFolder`. Keep titles, MIME types and references in the app's
+versioned JSON. JSON exports exclude binary content. Remove a binary only
+when no catalogue entry uses it. SQLite keeps the encrypted upload URL,
+user and application IDs, digest, size, offset and expiry. Records expire
+after seven days and are pruned on startup and hourly. Drive disconnection
+clears them. Use a single writing instance as for JSON writes. The existing
+1 MiB request limit applies per chunk.
+
 ## Data and Troubleshooting
 
 - Refresh tokens are encrypted with `TOKEN_ENCRYPTION_KEY_BASE64`; keep that

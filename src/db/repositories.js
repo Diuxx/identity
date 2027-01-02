@@ -174,6 +174,28 @@ export function createRepositories(db, clock = () => Date.now()) {
         db.prepare('DELETE FROM drive_credentials WHERE user_id=?').run(userId);
       }
     },
+    uploads: {
+      find({ userId, appId, digest }) {
+        return db.prepare(`SELECT url_encrypted AS encrypted, size, next_offset AS offset
+          FROM binary_uploads WHERE user_id=? AND app_id=? AND digest=? AND expires_at>?`)
+          .get(userId, appId, digest, now());
+      },
+      start({ userId, appId, digest }, encrypted, size) {
+        const expires = now() + 7 * 24 * 60 * 60 * 1000;
+        db.prepare(`INSERT INTO binary_uploads(user_id, app_id, digest, url_encrypted, size, next_offset, expires_at)
+          VALUES (?, ?, ?, ?, ?, 0, ?)
+          ON CONFLICT(user_id, app_id, digest) DO UPDATE SET url_encrypted=excluded.url_encrypted,
+          size=excluded.size, next_offset=0, expires_at=excluded.expires_at`)
+          .run(userId, appId, digest, encrypted, size, expires);
+      },
+      advance({ userId, appId, digest }, offset) {
+        db.prepare('UPDATE binary_uploads SET next_offset=? WHERE user_id=? AND app_id=? AND digest=?')
+          .run(offset, userId, appId, digest);
+      },
+      clear({ userId, appId, digest }) {
+        db.prepare('DELETE FROM binary_uploads WHERE user_id=? AND app_id=? AND digest=?').run(userId, appId, digest);
+      }
+    },
     sync: {
       getFileId(userId, appId) {
         return db.prepare('SELECT drive_file_id AS fileId FROM sync_files WHERE user_id=? AND app_id=?').get(userId, appId)?.fileId;
@@ -187,6 +209,7 @@ export function createRepositories(db, clock = () => Date.now()) {
       }
     },
     prune() {
+      db.prepare('DELETE FROM binary_uploads WHERE expires_at<=?').run(now());
       db.prepare('DELETE FROM sessions WHERE expires_at<?').run(now());
       db.prepare('DELETE FROM oauth_flows WHERE expires_at<?').run(now());
     }
